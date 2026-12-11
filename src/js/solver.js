@@ -410,11 +410,16 @@ function planCard(p, opts){
     <div class="btnrow"><button class="btn" data-load='${JSON.stringify(p)}' data-kept="${opts && opts.seed ? 1 : ""}">Open in builder</button></div>
   </div>`;
 }
+// The day a "keep my current day" result was built on: opening that result after the day changed
+// would bring back a food you deleted since.
+let keptFrom = null;
 function readSolveOpts(){
+  const keep = document.getElementById("sv-keep").value === "yes";
+  keptFrom = keep ? JSON.stringify(plan) : null;
   return {diet: document.getElementById("sv-diet").value,
     maxFoods: +document.getElementById("sv-max").value,
     style: document.getElementById("sv-style").value,
-    seed: document.getElementById("sv-keep").value === "yes" ? plan : null,
+    seed: keep ? Object.assign({}, plan) : null,
     avoid: new Set(avoid)};
 }
 // A result solved under other rules must not be opened as if it followed these (vegan, then a
@@ -455,6 +460,11 @@ document.getElementById("solveout").addEventListener("click", e => {
   const b = e.target.closest("[data-load]"); if (!b) return;
   // built on the current day: keep its meals (fillMeals rescales them and places the new foods)
   const kept = !!b.dataset.kept;
+  if (kept && JSON.stringify(plan) !== keptFrom){
+    document.getElementById("solveout").innerHTML = `<p class="rowhint" style="margin:0 0 12px">Your day
+      changed since these were solved, so they were cleared. Solve again to build on it.</p>`;
+    return;
+  }
   noteRemoved({});
   replaceDay(knownOnly(JSON.parse(b.dataset.load)), kept ? JSON.parse(JSON.stringify(meals)) : {},
     kept ? rowOrder.slice() : [], "Opened the solved day");

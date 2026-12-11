@@ -187,11 +187,24 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     // "Keep my current day": opening the result keeps your meals (oats you put at lunch stay there)
     profile = {sex: "male", age: 40, kcal: 2500};
     plan = {oats: 60, salmon: 113}; meals = {oats: {1: 60}, salmon: {2: 113}}; rowOrder = [];
-    const so = {diet: "anything", maxFoods: 10, style: "balanced", seed: plan, avoid: new Set()};
-    document.getElementById("solveout").innerHTML = planCard(solveDay(so), so);
+    const keepSel = document.getElementById("sv-keep");
+    document.getElementById("sv-diet").value = "anything"; document.getElementById("sv-max").value = "10";
+    keepSel.value = "yes"; document.getElementById("btn-solve").click();
     document.querySelector("#solveout [data-load]").click();
     ok(meals.oats[1] > 0 && !meals.oats[0] && meals.salmon[2] > 0 && Object.keys(plan).length > 2,
        "kept day lost its meals: " + JSON.stringify({oats: meals.oats, salmon: meals.salmon}));
+    // a kept result can't be opened once the day has changed: deleting salmon after solving used to
+    // bring it back
+    plan = {oats: 60, salmon: 113, spinach: 150}; meals = {}; rowOrder = []; renderPlan();
+    document.getElementById("btn-solve").click();
+    setPortion("salmon", +Object.keys(meals.salmon)[0], 0); renderPlan();
+    document.querySelector("#solveout [data-load]").click();
+    ok(!("salmon" in plan) && !document.querySelector("#solveout [data-load]"), "a kept result reopened a deleted food");
+    keepSel.value = "no"; plan = {}; meals = {}; rowOrder = [];
+    // grams mode shows small portions to 0.1 g (1.5 g of salt read "2")
+    plan = {iodizedsalt: 1.5}; meals = {}; inGrams = true; renderPlan();
+    ok(document.querySelector("#planlist [data-sv]").value === "1.5", "1.5 g shown as " + document.querySelector("#planlist [data-sv]").value);
+    inGrams = false; plan = {}; meals = {}; rowOrder = []; renderPlan();
     // the calorie trim never removes a food the user kept
     profile = {sex: "male", age: 40, kcal: 2500};
     const seed = {oliveoil: 10, butter: 10, walnut: 200, peanut: 200, milk: 244};

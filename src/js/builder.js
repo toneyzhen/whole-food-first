@@ -137,7 +137,8 @@ function renderPlan(){
       const mk = mealRows(i);
       return mealHeader(i, mk.reduce((a, k) => a + kcalOf(k, meals[k][i]), 0), !mk.length) + mk.map(k => {
       const f = BY[k], g = meals[k][i];
-      const amt = inGrams ? Math.round(g) : +(g / f.serv).toFixed(2);   // servings: up to 2 decimals
+      // grams: one decimal under 10 g (salt and spices come in 0.5 g steps); servings: up to 2 decimals
+      const amt = inGrams ? (g < 10 ? +g.toFixed(1) : Math.round(g)) : +(g / f.serv).toFixed(2);
       return `<div class="prow" data-k="${k}" data-m="${i}">
         <button class="grip" data-grip="${k}@${i}" title="Drag to reorder"
           aria-label="Move ${f.name}, now in ${MEALS[i]}. Use the up and down arrow keys to move it.">${GRIP}</button>
