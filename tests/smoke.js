@@ -8,6 +8,9 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
 (async () => {
   const browser = await chromium.launch(); const page = await browser.newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message));
+  // Google Fonts only styles the page; a slow request stalled a load past the 30 s timeout
+  const noFonts = pg => pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await noFonts(page);
   await page.goto('file://' + path.resolve(__dirname, '..', 'index.html'));
   for (const diet of DIETS) {
     const r = await page.evaluate(diet => {
@@ -183,7 +186,7 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     profile = {sex: "male", age: 40, kcal: 2500};
     plan = {oats: 60, salmon: 113}; meals = {oats: {1: 60}, salmon: {2: 113}}; rowOrder = [];
     const so = {diet: "anything", maxFoods: 10, style: "balanced", seed: plan, avoid: new Set()};
-    document.getElementById("solveout").innerHTML = planCard(solveDay(so), 0, so);
+    document.getElementById("solveout").innerHTML = planCard(solveDay(so), so);
     document.querySelector("#solveout [data-load]").click();
     ok(meals.oats[1] > 0 && !meals.oats[0] && meals.salmon[2] > 0 && Object.keys(plan).length > 2,
        "kept day lost its meals: " + JSON.stringify({oats: meals.oats, salmon: meals.salmon}));
@@ -196,13 +199,13 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     // the card names them (they used to ride through, and the day was called complete)
     const vs = {diet: "vegan", maxFoods: 10, style: "balanced", avoid: new Set(["dairy"]),
                 seed: {milk: 240, egg: 100, salmon: 113, oats: 60}};
-    const vp = solveDay(vs), vok = new Set(pool("vegan", "balanced", vs.avoid)), vcard = planCard(vp, 0, vs);
+    const vp = solveDay(vs), vok = new Set(pool("vegan", "balanced", vs.avoid)), vcard = planCard(vp, vs);
     ok(Object.keys(vp).every(k => vok.has(k)) && vp.oats > 0, "kept day broke the diet rules: " + Object.keys(vp));
     ok(vcard.includes("Left out of your day") && vcard.includes(BY.salmon.name), "kept foods left out without saying so");
     // "Complete day" means calories fit too: 300 g more oats puts a met day well over its target
     const dp = solveDay({diet: "anything", maxFoods: 14, style: "balanced", seed: null, avoid: new Set()});
-    ok(planCard(dp, 0, {diet: "anything"}).includes("Complete day"), "a complete day isn't called complete");
-    const fat = Object.assign({}, dp, {oats: (dp.oats || 0) + 300}), fcard = planCard(fat, 0, {diet: "anything"});
+    ok(planCard(dp, {diet: "anything"}).includes("Complete day"), "a complete day isn't called complete");
+    const fat = Object.assign({}, dp, {oats: (dp.oats || 0) + 300}), fcard = planCard(fat, {diet: "anything"});
     ok(fcard.includes("Best found") && /Calories \d+% of your/.test(fcard), "a day far over its calories called complete");
     // the builder never says "Every target met" past an upper limit (14 g of salt)
     plan = Object.assign({}, dp, {iodizedsalt: 14}); meals = {}; rowOrder = []; renderCoverage();
@@ -240,6 +243,7 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
   // stretched the layout grid to 1,200 px), and inputs need 16 px text or iOS zooms on focus.
   const phone = await browser.newPage({viewport: {width: 375, height: 812}, hasTouch: true, isMobile: true});
   phone.on('pageerror', e => errors.push(e.message));
+  await noFonts(phone);
   await phone.goto('file://' + path.resolve(__dirname, '..', 'index.html'));
   const mobile = await phone.evaluate(() => {
     ["oats", "salmon", "spinach", "lentil", "almond", "egg", "sweetpot", "milk", "blueberry", "tilapia"].forEach(k => addFood(k));

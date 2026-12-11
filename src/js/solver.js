@@ -355,7 +355,7 @@ function evaluate(p, diet){
     fatPct: tot[IDX.kcal] ? 900 * tot[IDX.fat] / tot[IDX.kcal] : 0,
     proPct: tot[IDX.kcal] ? 400 * tot[IDX.protein] / tot[IDX.kcal] : 0};
 }
-function planCard(p, i, opts){
+function planCard(p, opts){
   const e = evaluate(p, opts && opts.diet), keys = Object.keys(p), m = fillMeals(p, opts && opts.seed ? meals : {});
   const kcalPct = Math.round(100 * e.kcal / targets().kcal), kcalHigh = kcalPct > 105;
   const ok = !e.short.length && !e.over.length && !kcalHigh;
@@ -368,7 +368,7 @@ function planCard(p, i, opts){
       keys.some(k => SEASONING.has(k)) ? " + iodized salt" : ""}</h3>
     ${dropped.length ? `<div class="solvenote" style="padding-top:12px">Left out of your day because these
       rules don't allow them: ${dropped.map(k => BY[k].name).join(", ")}.</div>` : ""}
-    <div id="sv-${i}">${MEALS.map((_, mi) => {
+    <div>${MEALS.map((_, mi) => {
       const mk = keys.filter(k => m[k][mi] > 0);   // a big portion can be split over two meals
       return mk.length ? mealHeader(mi, mk.reduce((a, k) => a + kcalOf(k, m[k][mi]), 0), false)
         + mk.map(k => `<div class="prow"><span>
@@ -419,7 +419,7 @@ document.getElementById("sv-diet").addEventListener("change", () => { renderScar
 document.getElementById("btn-solve").addEventListener("click", () => {
   const o = readSolveOpts();
   const p = solveDay(o);
-  document.getElementById("solveout").innerHTML = planCard(p, 0, o);
+  document.getElementById("solveout").innerHTML = planCard(p, o);
 });
 document.getElementById("btn-solve5").addEventListener("click", () => {
   const o = readSolveOpts();
@@ -438,7 +438,7 @@ document.getElementById("btn-solve5").addEventListener("click", () => {
   document.getElementById("solveout").innerHTML = (out.length < 5
     ? `<p class="rowhint" style="margin:0 0 12px">Only ${out.length} different day${out.length === 1 ? "" : "s"}
         fit${out.length === 1 ? "s" : ""} these rules and this food limit.</p>` : "")
-    + out.map((p,i) => planCard(p,i,o)).join("");
+    + out.map(p => planCard(p, o)).join("");
 });
 document.getElementById("solveout").addEventListener("click", e => {
   const b = e.target.closest("[data-load]"); if (!b) return;

@@ -159,7 +159,7 @@ exceptions). The 170 ultra-processed foods taken out are listed by name under `r
   has no molybdenum, so that reads 0 for these foods. Mixed animal foods with fiber (flavored yogurt, egg noodles,
   creamy dressings) were left out, because the validator rejects fiber in animal foods.
 - **Iodine** comes from the USDA, FDA and ODS-NIH Iodine Database, Release 4.0 (2024): by its own
-  SR Legacy link where it has one, otherwise matched by name to the same food and form. 313 foods
+  SR Legacy link where it has one, otherwise matched by name to the same food and form. 315 foods
   have an iodine value; the rest read 0, which mostly matters for foods it never measured. The
   database row behind each value is in `data/audit/iodine_r4.json`.
 - **Unknown trace values are recorded as 0**, not guessed. The app under-credits rather than

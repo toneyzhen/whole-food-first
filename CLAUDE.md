@@ -148,8 +148,9 @@ inherited names like `toString` from share links), the share-link encoding and m
    About 3% of days (8 of the 288 in the sweep) still land above 105% kcal, mostly at
    1,400–1,600 kcal targets.
 2. `suggest` discounts a food by how much of the room left under each upper limit it would use
-   (exponent 1.5, tuned on the 288-day sweep). Current sweep (2026-11-25): fully met 126 at 14 foods
-   and 50 at 7, 0 days under 90% kcal, 8 over 105%, 0 limit/portion/mains problems. Without it, fortified cereals used up the iron room and vegan days
+   (exponent 1.5, tuned on the 288-day sweep). Current sweep (rechecked 2026-12-11): fully met 126 at 14 foods
+   and 50 at 7; under 90% kcal 0 days at 14 foods but 69 of 144 at 7 (too few foods to reach the
+   calories); 8 over 105%; 0 limit/portion/mains problems. Without it, fortified cereals used up the iron room and vegan days
    stalled near 60% kcal. Check those sweep numbers again after adding foods.
 3. Top-up picks the most energy-dense ordinary staple; it could choose by nutrient fit instead.
 4. Search ranking (`searchRank` in builder.js) is hand-tuned on common queries (rice, chicken,
