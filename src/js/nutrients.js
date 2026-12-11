@@ -92,7 +92,7 @@ const DETAIL = {
   B3:{does:"Niacin forms NAD, used by over 400 enzymes in energy metabolism and DNA repair.",
     why:"The body can make some from the amino acid tryptophan. Meat, fish, peanuts and mushrooms are rich. Its upper limit applies only to supplements."},
   B6:{does:"A helper for more than 100 enzymes, mostly in protein metabolism; needed to make neurotransmitters and hemoglobin.",
-    why:"Fish, poultry, potatoes, chickpeas, bananas and pistachios are good sources. Its upper limit concerns supplements."},
+    why:"Fish, poultry, potatoes, chickpeas, bananas and pistachios are good sources. Its 100 mg upper limit counts all intake, but food alone comes nowhere near it; only supplements do."},
   B9:{does:"Folate is needed to copy DNA and divide cells, and works with B12 to make red blood cells.",
     why:"Critical just before and early in pregnancy to prevent neural-tube defects. Legumes, leafy greens, asparagus and liver lead."},
   B12:{does:"Needed to make red blood cells, maintain the insulation around nerves, and copy DNA.",

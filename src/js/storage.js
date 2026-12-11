@@ -1,11 +1,10 @@
 /* ---------------- persistence ---------------- */
 function persistLocal(){
   try { localStorage.setItem("completeday", JSON.stringify({plan, meals, rowOrder, addMeal, profile, recent,
-    avoid:[...avoid], sugOff:[...sugOff],
+    avoid:[...avoid], sugOff:[...sugOff], grams: inGrams,
     saved: savedCache.filter(x => x.id.startsWith("local-"))})); } catch (e) {}
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-// true when a saved current day was found (even an empty one the user cleared)
 function restoreLocal(){
   let s = null;
   try {
@@ -17,14 +16,14 @@ function restoreLocal(){
       if (MEALS[s.addMeal]) addMeal = s.addMeal;
       if (s.profile) profile = s.profile;
       if (s.avoid) avoid = new Set(s.avoid);
-      if (s.sugOff) sugOff = new Set(s.sugOff); }
+      if (s.sugOff) sugOff = new Set(s.sugOff);
+      inGrams = s.grams === true; }
     if (s && Array.isArray(s.saved)) savedCache = s.saved;
   } catch (e) {}
   renderSaved(savedCache);
   document.getElementById("sex").value = profile.sex;
   document.getElementById("age").value = String(profile.age);
   document.getElementById("kcal").value = profile.kcal;
-  return !!(s && s.plan);
 }
 function renderSaved(docs){
   const card = document.getElementById("savedcard");
@@ -81,8 +80,8 @@ document.getElementById("savedlist").addEventListener("click", async e => {
   const o = e.target.closest("[data-open]"), d = e.target.closest("[data-drop]");
   if (o){
     const s = savedCache.find(x => x.id === o.dataset.open);
-    if (s){ plan = knownOnly(s.plan); meals = cleanMeals(s.meals); rowOrder = cleanOrder(s.order);
-      noteRemoved(s.plan); renderPlan(); }
+    if (s){ noteRemoved(s.plan);
+      replaceDay(knownOnly(s.plan), cleanMeals(s.meals), cleanOrder(s.order), `Opened "${s.name}"`); }
   } else if (d){
     const id = d.dataset.drop;
     if (DB && !id.startsWith("local-")){ try { await DB.doc("plans/" + id).delete(); } catch (e) {} }

@@ -65,6 +65,8 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
   const unit = await page.evaluate(() => {
     const fails = [], ok = (cond, what) => { if (!cond) fails.push(what); };
     const zeros = () => new Array(ORDER.length).fill(0);
+    // a first visit starts empty, with a button for the sample day (it used to load 8 foods unasked)
+    ok(!Object.keys(plan).length && document.getElementById("btn-sample"), "first visit isn't an empty day");
     ok(!/[<>"&]/.test(cleanText('Bar<script>alert(1)</script> "x" & <img src=y onerror=z>')),
        "cleanText leaves markup characters");
     ok(normCustom({k: "c-x1", cls: "plant", serv: 10, n: [1, 2]}) === null, "normCustom accepts a short nutrient list");
@@ -226,6 +228,40 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     const w2 = wholeFood({oats: 100, "c-ug1": 100});
     ok(w2.pct === 100 && w2.ungraded > 50 && /ungraded/.test(wholeFoodSub(w2)) && wholeFood({"c-ug1": 100}).pct === null,
        "ungraded share: " + JSON.stringify(w2));
+    // undo: clearing (or opening another day) can be undone until the next change
+    plan = {oats: 40}; meals = {}; rowOrder = []; renderPlan();
+    document.getElementById("btn-clear").click();
+    const undoShown = !document.getElementById("undobar").hidden && !Object.keys(plan).length;
+    document.getElementById("btn-undo").click();
+    ok(undoShown && plan.oats === 40 && document.getElementById("undobar").hidden, "undo after clearing the day");
+    document.getElementById("btn-clear").click(); addFood("salmon");
+    ok(document.getElementById("undobar").hidden, "undo still offered after a new change");
+    // grams: with Grams on, the amount boxes show and take grams
+    plan = {oats: 40}; meals = {}; rowOrder = []; document.getElementById("btn-grams").click();
+    const gbox = document.querySelector("#planlist [data-sv]");
+    ok(gbox.value === "40", "grams box shows " + gbox.value);
+    gbox.value = "75"; gbox.dispatchEvent(new Event("change", {bubbles: true}));
+    ok(plan.oats === 75, "typed 75 g, got " + plan.oats);
+    document.getElementById("btn-grams").click(); plan = {}; meals = {}; rowOrder = []; renderPlan();
+    // results solved under other rules are cleared when the rules change (vegan opened a salmon day)
+    const dietSel = document.getElementById("sv-diet"), setDiet = d => { dietSel.value = d; dietSel.dispatchEvent(new Event("change")); };
+    setDiet("anything"); document.getElementById("sv-max").value = "10"; document.getElementById("btn-solve").click();
+    setDiet("vegan");
+    ok(!document.querySelector("#solveout [data-load]"), "an old result stayed openable after the rules changed");
+    setDiet("anything");
+    // Fix my gaps follows the pattern: on keto no suggestion may push net carbs past 30 g
+    profile = {sex: "male", age: 40, kcal: 2500};
+    const kd = solveDay({diet: "keto", maxFoods: 14, style: "balanced", seed: null, avoid: new Set()});
+    // without spinach the old top suggestion was squash, +15 g net carbs; this keto day solves the same
+    // way every time, so if spinach ever leaves it, the empty-list check below fails loudly
+    delete kd.spinach;
+    plan = kd; meals = {}; rowOrder = []; renderPlan();
+    dietSel.value = "keto"; renderSuggestions();
+    const ncOf = q => Object.keys(q).reduce((a, k) => a + netCarbOf(BY[k], q[k]), 0);
+    const sk = [...document.querySelectorAll("#suglist [data-add]")].map(b => b.dataset.add);
+    ok(sk.length && sk.every(k => ncOf(plan) + netCarbOf(BY[k], BY[k].serv) <= 30 + 1e-6), "keto suggestion past the carb cap: " + sk);
+    setDiet("anything"); document.getElementById("sugcard").hidden = true;
+    plan = {}; meals = {}; rowOrder = []; renderPlan();
     // a day of only your own foods has no whole-food grade: a dash, not "null%"
     plan = {"c-ug1": 100}; meals = {}; rowOrder = []; renderCoverage();
     ok(document.getElementById("s-whole").textContent === "—", "whole-food cell: " + document.getElementById("s-whole").textContent);
@@ -247,12 +283,17 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
   await phone.goto('file://' + path.resolve(__dirname, '..', 'index.html'));
   const mobile = await phone.evaluate(() => {
     ["oats", "salmon", "spinach", "lentil", "almond", "egg", "sweetpot", "milk", "blueberry", "tilapia"].forEach(k => addFood(k));
-    return {wide: document.documentElement.scrollWidth > innerWidth,
+    // the nutrient summary comes right after today's food, not under saved days and backups
+    const covTop = document.querySelector("#p-build .cov").getBoundingClientRect().top;
+    const summaryUp = covTop >= document.getElementById("planlist").getBoundingClientRect().bottom
+      && covTop < document.getElementById("btn-backup").getBoundingClientRect().top;
+    return {summaryUp, wide: document.documentElement.scrollWidth > innerWidth,
             small: [...document.querySelectorAll("input:not([type=checkbox]):not([type=file]),select")]
               .filter(el => el.offsetParent && parseFloat(getComputedStyle(el).fontSize) < 16).map(el => el.id || el.className)};
   });
   console.log(`phone layout: ${mobile.wide ? "WIDER THAN THE SCREEN" : "fits"}, inputs under 16 px: ${mobile.small.length}`);
   if (mobile.wide) errors.push("phone: page wider than the screen");
+  if (!mobile.summaryUp) errors.push("phone: the nutrient summary isn't right after today's food");
   if (mobile.small.length) errors.push("phone: inputs under 16 px: " + mobile.small.join(", "));
   await browser.close();
   if (errors.length){ console.error(errors); process.exit(1); }

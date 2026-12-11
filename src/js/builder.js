@@ -130,14 +130,14 @@ function renderPlan(){
   const keys = Object.keys(plan);
   const box = document.getElementById("planlist");
   if (!keys.length){
-    box.innerHTML = `<p class="empty">Nothing added yet. Search above, or let
-      <b>Auto-solve</b> build a complete day for you.</p>`;
+    box.innerHTML = `<p class="empty">Nothing added yet. Search above, let <b>Auto-solve</b> build a
+      complete day for you, or <button class="mini" id="btn-sample">Try a sample day</button></p>`;
   } else {
     box.innerHTML = MEALS.map((_, i) => {
       const mk = mealRows(i);
       return mealHeader(i, mk.reduce((a, k) => a + kcalOf(k, meals[k][i]), 0), !mk.length) + mk.map(k => {
       const f = BY[k], g = meals[k][i];
-      const servs = +(g / f.serv).toFixed(2);   // up to 2 decimals, trailing zeros dropped
+      const amt = inGrams ? Math.round(g) : +(g / f.serv).toFixed(2);   // servings: up to 2 decimals
       return `<div class="prow" data-k="${k}" data-m="${i}">
         <button class="grip" data-grip="${k}@${i}" title="Drag to reorder"
           aria-label="Move ${f.name}, now in ${MEALS[i]}. Use the up and down arrow keys to move it.">${GRIP}</button>
@@ -148,8 +148,10 @@ function renderPlan(){
           <span class="amt">
             <button data-step="-1" title="One less serving (${f.serv} g)"
               aria-label="Remove one serving of ${f.name} at ${MEALS[i]}, ${f.serv} grams">&minus;</button>
-            <span class="amtfield"><input type="number" data-sv value="${servs}" inputmode="decimal"
-              min="0" max="50" step="0.25" aria-label="Servings of ${f.name} at ${MEALS[i]} (one serving is ${f.sl})"><span class="u">srv</span></span>
+            <span class="amtfield"><input type="number" data-sv value="${amt}" inputmode="decimal"
+              min="0" max="${inGrams ? Math.round(50 * f.serv) : 50}" step="${inGrams ? 5 : 0.25}"
+              aria-label="${inGrams ? "Grams" : "Servings"} of ${f.name} at ${MEALS[i]} (one serving is ${f.sl}, ${+f.serv.toFixed(1)} g)"><span
+              class="u">${inGrams ? "g" : "srv"}</span></span>
             <button data-step="1" title="One more serving (${f.serv} g)"
               aria-label="Add one serving of ${f.name} at ${MEALS[i]}, ${f.serv} grams">+</button>
           </span>
@@ -160,6 +162,9 @@ function renderPlan(){
   }
   // pin the order just shown: new rows keep their place, removed rows don't linger
   rowOrder = MEALS.flatMap((_, i) => mealRows(i).map(k => k + "@" + i));
+  if (!replacing) undoDay = null;   // any other change ends the chance to undo
+  document.getElementById("undobar").hidden = !undoDay;
+  if (undoDay) document.getElementById("undotext").textContent = undoDay.what + ".";
   renderCoverage();
   renderRecent();
   persistLocal();
@@ -227,6 +232,28 @@ function addFood(k, grams){
 // (persistLocal); entries from outside go through cleanRecent like any other food key.
 const RECENT_MAX = 6;
 let recent = [];
+// Amount boxes show servings, or grams for people who weigh their food (stored either way in grams).
+let inGrams = false;
+function showUnits(){
+  const b = document.getElementById("btn-grams");
+  b.setAttribute("aria-pressed", String(inGrams));
+  document.getElementById("unitname").textContent = inGrams ? "grams" : "servings (0.5, 1.25\u2026 work)";
+}
+document.getElementById("btn-grams").addEventListener("click", () => { inGrams = !inGrams; showUnits(); renderPlan(); });
+// Clearing or replacing the day (a saved day, a solved day, a shared link) can be undone until the
+// next change: replaceDay keeps the day it replaced, and any other renderPlan forgets it.
+let undoDay = null, replacing = false;
+function replaceDay(p, m, order, what){
+  undoDay = {plan, meals, rowOrder, what};
+  plan = p; meals = m; rowOrder = order;
+  replacing = true; renderPlan(); replacing = false;
+}
+document.getElementById("btn-undo").addEventListener("click", () => {
+  const d = undoDay; if (!d) return;
+  plan = d.plan; meals = d.meals; rowOrder = d.rowOrder;
+  noteRemoved({}); renderPlan();
+});
+const SAMPLE_DAY = {oats: 60, milk: 240, egg: 100, spinach: 150, salmon: 113, sweetpot: 200, almond: 28, lentil: 150};
 const cleanRecent = r => Array.isArray(r)
   ? [...new Set(r.filter(k => typeof k === "string").map(renamed))]
       .filter(k => Object.prototype.hasOwnProperty.call(BY, k)).slice(0, RECENT_MAX) : [];
@@ -337,8 +364,8 @@ document.addEventListener("pointercancel", e => { if (drag && e.pointerId === dr
 document.getElementById("planlist").addEventListener("change", e => {
   const i = e.target.closest("[data-sv]"); if (!i) return;
   const r = rowOf(i);
-  const sv = Math.max(0, Math.min(50, parseFloat(String(i.value).replace(",", ".")) || 0));
-  setPortion(r.k, r.m, sv * BY[r.k].serv);   // grams stay the stored unit
+  const v = Math.max(0, parseFloat(String(i.value).replace(",", ".")) || 0), f = BY[r.k];
+  setPortion(r.k, r.m, Math.min(50 * f.serv, inGrams ? v : v * f.serv));   // grams stay the stored unit
   renderPlan();
 });
 document.getElementById("coverage").addEventListener("click", e => {
@@ -356,5 +383,11 @@ document.getElementById("btn-gapsfirst").addEventListener("click", e => {
   e.currentTarget.setAttribute("aria-pressed", String(gapsFirst));
   renderCoverage();
 });
-document.getElementById("btn-clear").addEventListener("click", () => { plan = {}; noteRemoved({}); renderPlan(); });
+document.getElementById("btn-clear").addEventListener("click", () => {
+  if (!Object.keys(plan).length) return;
+  noteRemoved({}); replaceDay({}, {}, [], "Day cleared");
+});
+document.getElementById("planlist").addEventListener("click", e => {
+  if (e.target.closest("#btn-sample")) replaceDay(Object.assign({}, SAMPLE_DAY), {}, [], "Sample day loaded");
+});
 

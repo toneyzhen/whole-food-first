@@ -2,7 +2,8 @@
 const addMealSel = document.getElementById("addmeal");
 addMealSel.innerHTML = MEALS.map((m, i) => `<option value="${i}">Add to ${m.toLowerCase()}</option>`).join("");
 addMealSel.addEventListener("change", () => { addMeal = +addMealSel.value; renderRecent(); persistLocal(); });
-const restored = restoreLocal();
+restoreLocal();
+showUnits();
 addMealSel.value = String(addMeal);
 renderCustomList();
 AVOIDABLE.forEach(([t]) => {
@@ -13,11 +14,6 @@ GROUPS.forEach(g => {
   const c = document.querySelector(`[data-sugoff="${g}"]`);
   if (c) c.setAttribute("aria-pressed", String(sugOff.has(g)));
 });
-if (!restored){
-  // a first visit opens in a realistic working state rather than an empty shell; a day you cleared
-  // stays clear
-  plan = {oats:60, milk:240, egg:100, spinach:150, salmon:113, sweetpot:200, almond:28, lentil:150};
-}
 renderPlan();
 showTab("build");
 initDb();
@@ -37,8 +33,9 @@ if (shared){
   box.hidden = false;
   document.getElementById("sharein-open").addEventListener("click", () => {
     importFoods(shared.foods);
-    plan = knownOnly(shared.plan); meals = cleanMeals(shared.meals); rowOrder = cleanOrder(shared.order);
-    noteRemoved(shared.plan); renderPlan(); box.hidden = true; dropHash();
+    noteRemoved(shared.plan);
+    replaceDay(knownOnly(shared.plan), cleanMeals(shared.meals), cleanOrder(shared.order), "Opened the shared day");
+    box.hidden = true; dropHash();
   });
   document.getElementById("sharein-ignore").addEventListener("click", () => { box.hidden = true; dropHash(); });
 }

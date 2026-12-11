@@ -56,9 +56,11 @@ document.getElementById("sugchips").addEventListener("click", e => {
 });
 function renderSuggestions(){
   const card = document.getElementById("sugcard");
-  const list = suggest(plan, pool(document.getElementById("sv-diet").value, "balanced", avoid));
-  const ul = limits(), load = ulLoad(plan, ul);
-  const over = Object.keys(ul).filter(n => load[n] > ul[n]).map(n => META[n].label);
+  // the pattern picked in Auto-solve applies here too: keto's carb cap, high-protein's protein target
+  const diet = document.getElementById("sv-diet").value, tg = dietTargets(diet);
+  const ul = Object.assign({}, limits(), dietCaps(diet)), load = ulLoad(plan, ul);
+  const list = suggest(plan, pool(diet, "balanced", avoid), null, ul, tg);
+  const over = Object.keys(ul).filter(n => load[n] > ul[n]).map(n => META[n] ? META[n].label : "Net carbs");
   card.hidden = false;
   document.getElementById("suglist").innerHTML = (over.length
     ? `<p class="rowhint" style="margin-bottom:12px">Your day is over the upper limit for ${over.join(", ")}.
@@ -68,7 +70,7 @@ function renderSuggestions(){
           <span class="sugwhy">1 &times; ${BY[s.k].sl} &middot; ${s.kcal} kcal</span>
           <span class="tagrow">${s.fixes.map(x => `<span class="tg">${x}</span>`).join("")}</span></span>
         <button class="btn ghost" data-add="${s.k}">Add</button></div>`).join("")
-    : (Object.keys(deficits(plan)).length
+    : (Object.keys(deficits(plan, tg)).length
         ? `<p class="empty">No food left to suggest &mdash; everything that would help is
              switched off above, or excluded by your diet rules.</p>`
         : `<p class="empty">Nothing left to fix &mdash; every target is met.</p>`));
@@ -415,7 +417,16 @@ function readSolveOpts(){
     seed: document.getElementById("sv-keep").value === "yes" ? plan : null,
     avoid: new Set(avoid)};
 }
-document.getElementById("sv-diet").addEventListener("change", () => { renderScarcity(); poolNote(); });
+// A result solved under other rules must not be opened as if it followed these (vegan, then a
+// yogurt-and-salmon day from before the change), and open suggestions follow the new pattern.
+function rulesChanged(){
+  const out = document.getElementById("solveout");
+  if (out.querySelector("[data-load]")) out.innerHTML = `<p class="rowhint" style="margin:0 0 12px">The
+    settings changed, so the earlier results were cleared. Solve again to see days for these rules.</p>`;
+  if (!document.getElementById("sugcard").hidden) renderSuggestions();
+}
+document.getElementById("sv-diet").addEventListener("change", () => { renderScarcity(); poolNote(); rulesChanged(); });
+["sv-max", "sv-style", "sv-keep"].forEach(id => document.getElementById(id).addEventListener("change", rulesChanged));
 document.getElementById("btn-solve").addEventListener("click", () => {
   const o = readSolveOpts();
   const p = solveDay(o);
@@ -443,9 +454,11 @@ document.getElementById("btn-solve5").addEventListener("click", () => {
 document.getElementById("solveout").addEventListener("click", e => {
   const b = e.target.closest("[data-load]"); if (!b) return;
   // built on the current day: keep its meals (fillMeals rescales them and places the new foods)
-  plan = knownOnly(JSON.parse(b.dataset.load));
-  if (!b.dataset.kept){ meals = {}; rowOrder = []; }
-  noteRemoved({}); renderPlan(); showTab("build");
+  const kept = !!b.dataset.kept;
+  noteRemoved({});
+  replaceDay(knownOnly(JSON.parse(b.dataset.load)), kept ? JSON.parse(JSON.stringify(meals)) : {},
+    kept ? rowOrder.slice() : [], "Opened the solved day");
+  showTab("build");
   window.scrollTo({top: 0, behavior: "smooth"});
 });
 
@@ -464,7 +477,7 @@ document.getElementById("avoidchips").addEventListener("click", e => {
   const t = c.dataset.avoid;
   if (avoid.has(t)) avoid.delete(t); else avoid.add(t);
   c.setAttribute("aria-pressed", String(avoid.has(t)));
-  poolNote(); renderScarcity(); persistLocal();
+  poolNote(); renderScarcity(); persistLocal(); rulesChanged();
 });
 
 /* ---------------- scarcity sidebar ---------------- */

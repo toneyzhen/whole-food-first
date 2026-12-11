@@ -10,13 +10,16 @@ No install, no server, no account.
 ## What it does
 
 **Build a day.** Search 1,651 foods, add them by the serving (decimals allowed — 0.5 serving,
-1.25 servings), and drag to reorder. The day is split into breakfast, lunch, dinner and snacks,
+1.25 servings) or, with the **Grams** button on, type weights in grams, and drag to reorder. The day is split into breakfast, lunch, dinner and snacks,
 with calories per meal; drag a food (or use the arrow keys) to move it between meals. The same
 food can appear in more than one meal: pick the meal next to the search box and add it again. A coverage
 panel shows every target as a bar: gaps (under 85%), roughly met (85–99%, marked ≈) and
 upper-limit breaches are highlighted, and its summary line names any limit you are over and
 calories past 105% (it says "Every target met" only when nothing is short, over a limit or far
-over calories). Clear day empties the day for good; the sample day appears on a first visit only.
+over calories). A first visit starts empty; **Try a sample day** loads an example. Clearing the
+day, or opening a saved, solved or shared day in its place, can be undone until your next change.
+**Fix my gaps** suggests single foods for what's short, under the pattern picked in Auto-solve
+(on keto, nothing that would pass the 30 g net-carb cap).
 A **whole-food score** gives the share of the day's calories from NOVA group 1 and 2 foods, and
 names how much of it is added fat (oil, butter, lard) and how much sugar or honey (both group 2,
 so they count as whole food, but they are not what the score is meant to reward). Your own foods
@@ -26,7 +29,8 @@ have no NOVA group: they are left out of the score, and their share of calories 
 tap each to add a serving again (they're kept in this browser).
 
 **On a phone.** Drag the handle with a finger to reorder or move foods between meals; the buttons
-and fields are finger-sized on touch screens, and typing a serving doesn't zoom the page.
+and fields are finger-sized on touch screens, and typing a serving doesn't zoom the page. The
+nutrient summary comes right after today's food, above saved days and backups.
 
 **Search.** Every word you type must match ("chicken thigh roasted"). Results put the food
 itself before dishes made from it ("rice" lists brown and white rice before rice noodles), everyday
@@ -58,7 +62,9 @@ servings you could add, one tap each.
 a cap for every option (iodized salt is a seasoning and doesn't count; a kept day keeps all its
 allowed foods, even past the limit). "Keep my current day" keeps
 only the foods the pattern and exclusions allow, and names the ones it left out. A day is called
-complete only when every target is met, nothing is over a limit and calories are within 5%:
+complete only when every target is met, nothing is over a limit and calories are within 5%.
+Changing the pattern, exclusions, food limit, bias or your profile clears earlier results, so a
+day solved under other rules can't be opened by mistake:
 
 - Base: anything, pescatarian, vegetarian, vegan
 - Macro patterns: keto (≤30 g net carb), low-carb (≤100 g), high-protein (≥25% kcal),

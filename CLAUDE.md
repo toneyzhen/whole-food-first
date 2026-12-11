@@ -127,8 +127,18 @@ inherited names like `toString` from share links), the share-link encoding and m
   never passes the chosen food limit; `countFoods` (salt excluded) is the count shown.
 - The `raw` pattern is labelled "No cooking": `raw: 1` in the data means eaten as bought, so
   pasteurized milk, cheese and canned fish carry it. The key stays `raw` for saved settings.
-- The sample day loads on a first visit only (`restoreLocal` returns whether a saved day exists),
-  so a day the user cleared stays clear.
+- The app opens on an empty day; `SAMPLE_DAY` (builder.js) loads only from the empty state's
+  "Try a sample day" button. A cleared day stays clear.
+- Replacing the day (Clear day, opening a saved, solved or shared day, the sample day) goes through
+  `replaceDay`, which keeps the old day for one Undo; any other `renderPlan` drops it.
+- `inGrams` (stored as `grams`) switches the builder's amount boxes from servings to grams;
+  amounts are stored in grams either way.
+- `rulesChanged` (solver.js) clears solved results when the pattern, exclusions, food limit,
+  bias, kept-day choice or profile changes, and re-runs open suggestions. `renderSuggestions`
+  passes `dietCaps`/`dietTargets` to `suggest`, like the solver, so keto suggestions respect
+  the carb cap.
+- Phones: below 1000 px the build panel's left column is `display:contents`, and CSS `order`
+  puts the summary (`.cov`) right after today's food; smoke.js checks it.
 - Whole-food score: your own foods have no `nova`; `wholeFood` leaves them out of `pct` and
   reports their share of calories as `ungraded`.
 - `fillMeals` places foods that have no meal (solved days) by `MEAL_SHARE` calorie shares and

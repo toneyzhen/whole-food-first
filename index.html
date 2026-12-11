@@ -73,7 +73,12 @@ header.top{padding-block:22px 0}
 /* ---------- layout ---------- */
 .split{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:22px;
   align-items:start;padding-top:24px}
-@media (max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}
+  /* phones: the nutrient summary straight after today's food, not under saved days and backups */
+  #p-build .split > div:first-child{display:contents}
+  #p-build .split > div:first-child > .card{margin:0}
+  #p-build .split > div:first-child > .card:nth-child(n+3){order:2}
+  #p-build .cov{order:1}}
 .card{background:var(--surface);border:1px solid var(--rule);border-radius:3px;
   box-shadow:var(--shadow)}
 .card>h3{margin:0;font-size:12px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;
@@ -405,8 +410,12 @@ footer b{color:var(--muted);font-weight:600}
         </div>
         <div class="recent" id="recent" hidden></div>
       </div>
-      <p class="rowhint">Amounts are servings (0.5, 1.25&hellip; work). Drag <b>&#8942;&#8942;</b> to reorder or move between meals.</p>
+      <p class="rowhint">Amounts in <span id="unitname">servings (0.5, 1.25&hellip; work)</span>
+        <button class="mini" id="btn-grams" aria-pressed="false">Grams</button> &middot;
+        Drag <b>&#8942;&#8942;</b> to reorder or move between meals.</p>
       <p class="rowhint" id="removedmsg" role="status" style="color:var(--rust)" hidden></p>
+      <p class="rowhint" id="undobar" role="status" hidden><span id="undotext"></span>
+        <button class="mini" id="btn-undo">Undo</button></p>
       <div id="planlist"></div>
       <div class="btnrow">
         <button class="btn ghost" id="btn-suggest">Fix my gaps</button>
@@ -600,8 +609,9 @@ footer b{color:var(--muted);font-weight:600}
   <div><h4>Food values</h4>
     <p>USDA FoodData Central for the stated preparation, with newer Foundation Foods lab values
     where they exist, and iodine from the USDA/FDA/ODS Iodine Database. A value that isn&rsquo;t known
-    is zero, never guessed, so a day that meets every target has margin. Real food varies by a few
-    percent or more: treat 100% as a soft floor.</p></div>
+    is zero, never guessed, so a target shown as met is, if anything, an underestimate. Upper limits
+    can only count what was measured, though: iodine, for one, is known for under a fifth of the
+    foods. Real food varies by a few percent or more: treat 100% as a soft floor.</p></div>
   <div><h4>Processing levels</h4>
     <p>NOVA groups (Monteiro et al.), applied to each food as typically sold in a US supermarket;
     a bakery loaf is group 3 even where packaged ones would be 4. Ultra-processed foods (group 4)
@@ -917,7 +927,7 @@ const DETAIL = {
   B3:{does:"Niacin forms NAD, used by over 400 enzymes in energy metabolism and DNA repair.",
     why:"The body can make some from the amino acid tryptophan. Meat, fish, peanuts and mushrooms are rich. Its upper limit applies only to supplements."},
   B6:{does:"A helper for more than 100 enzymes, mostly in protein metabolism; needed to make neurotransmitters and hemoglobin.",
-    why:"Fish, poultry, potatoes, chickpeas, bananas and pistachios are good sources. Its upper limit concerns supplements."},
+    why:"Fish, poultry, potatoes, chickpeas, bananas and pistachios are good sources. Its 100 mg upper limit counts all intake, but food alone comes nowhere near it; only supplements do."},
   B9:{does:"Folate is needed to copy DNA and divide cells, and works with B12 to make red blood cells.",
     why:"Critical just before and early in pregnancy to prevent neural-tube defects. Legumes, leafy greens, asparagus and liver lead."},
   B12:{does:"Needed to make red blood cells, maintain the insulation around nerves, and copy DNA.",
@@ -1187,14 +1197,14 @@ function renderPlan(){
   const keys = Object.keys(plan);
   const box = document.getElementById("planlist");
   if (!keys.length){
-    box.innerHTML = `<p class="empty">Nothing added yet. Search above, or let
-      <b>Auto-solve</b> build a complete day for you.</p>`;
+    box.innerHTML = `<p class="empty">Nothing added yet. Search above, let <b>Auto-solve</b> build a
+      complete day for you, or <button class="mini" id="btn-sample">Try a sample day</button></p>`;
   } else {
     box.innerHTML = MEALS.map((_, i) => {
       const mk = mealRows(i);
       return mealHeader(i, mk.reduce((a, k) => a + kcalOf(k, meals[k][i]), 0), !mk.length) + mk.map(k => {
       const f = BY[k], g = meals[k][i];
-      const servs = +(g / f.serv).toFixed(2);   // up to 2 decimals, trailing zeros dropped
+      const amt = inGrams ? Math.round(g) : +(g / f.serv).toFixed(2);   // servings: up to 2 decimals
       return `<div class="prow" data-k="${k}" data-m="${i}">
         <button class="grip" data-grip="${k}@${i}" title="Drag to reorder"
           aria-label="Move ${f.name}, now in ${MEALS[i]}. Use the up and down arrow keys to move it.">${GRIP}</button>
@@ -1205,8 +1215,10 @@ function renderPlan(){
           <span class="amt">
             <button data-step="-1" title="One less serving (${f.serv} g)"
               aria-label="Remove one serving of ${f.name} at ${MEALS[i]}, ${f.serv} grams">&minus;</button>
-            <span class="amtfield"><input type="number" data-sv value="${servs}" inputmode="decimal"
-              min="0" max="50" step="0.25" aria-label="Servings of ${f.name} at ${MEALS[i]} (one serving is ${f.sl})"><span class="u">srv</span></span>
+            <span class="amtfield"><input type="number" data-sv value="${amt}" inputmode="decimal"
+              min="0" max="${inGrams ? Math.round(50 * f.serv) : 50}" step="${inGrams ? 5 : 0.25}"
+              aria-label="${inGrams ? "Grams" : "Servings"} of ${f.name} at ${MEALS[i]} (one serving is ${f.sl}, ${+f.serv.toFixed(1)} g)"><span
+              class="u">${inGrams ? "g" : "srv"}</span></span>
             <button data-step="1" title="One more serving (${f.serv} g)"
               aria-label="Add one serving of ${f.name} at ${MEALS[i]}, ${f.serv} grams">+</button>
           </span>
@@ -1217,6 +1229,9 @@ function renderPlan(){
   }
   // pin the order just shown: new rows keep their place, removed rows don't linger
   rowOrder = MEALS.flatMap((_, i) => mealRows(i).map(k => k + "@" + i));
+  if (!replacing) undoDay = null;   // any other change ends the chance to undo
+  document.getElementById("undobar").hidden = !undoDay;
+  if (undoDay) document.getElementById("undotext").textContent = undoDay.what + ".";
   renderCoverage();
   renderRecent();
   persistLocal();
@@ -1284,6 +1299,28 @@ function addFood(k, grams){
 // (persistLocal); entries from outside go through cleanRecent like any other food key.
 const RECENT_MAX = 6;
 let recent = [];
+// Amount boxes show servings, or grams for people who weigh their food (stored either way in grams).
+let inGrams = false;
+function showUnits(){
+  const b = document.getElementById("btn-grams");
+  b.setAttribute("aria-pressed", String(inGrams));
+  document.getElementById("unitname").textContent = inGrams ? "grams" : "servings (0.5, 1.25\u2026 work)";
+}
+document.getElementById("btn-grams").addEventListener("click", () => { inGrams = !inGrams; showUnits(); renderPlan(); });
+// Clearing or replacing the day (a saved day, a solved day, a shared link) can be undone until the
+// next change: replaceDay keeps the day it replaced, and any other renderPlan forgets it.
+let undoDay = null, replacing = false;
+function replaceDay(p, m, order, what){
+  undoDay = {plan, meals, rowOrder, what};
+  plan = p; meals = m; rowOrder = order;
+  replacing = true; renderPlan(); replacing = false;
+}
+document.getElementById("btn-undo").addEventListener("click", () => {
+  const d = undoDay; if (!d) return;
+  plan = d.plan; meals = d.meals; rowOrder = d.rowOrder;
+  noteRemoved({}); renderPlan();
+});
+const SAMPLE_DAY = {oats: 60, milk: 240, egg: 100, spinach: 150, salmon: 113, sweetpot: 200, almond: 28, lentil: 150};
 const cleanRecent = r => Array.isArray(r)
   ? [...new Set(r.filter(k => typeof k === "string").map(renamed))]
       .filter(k => Object.prototype.hasOwnProperty.call(BY, k)).slice(0, RECENT_MAX) : [];
@@ -1394,8 +1431,8 @@ document.addEventListener("pointercancel", e => { if (drag && e.pointerId === dr
 document.getElementById("planlist").addEventListener("change", e => {
   const i = e.target.closest("[data-sv]"); if (!i) return;
   const r = rowOf(i);
-  const sv = Math.max(0, Math.min(50, parseFloat(String(i.value).replace(",", ".")) || 0));
-  setPortion(r.k, r.m, sv * BY[r.k].serv);   // grams stay the stored unit
+  const v = Math.max(0, parseFloat(String(i.value).replace(",", ".")) || 0), f = BY[r.k];
+  setPortion(r.k, r.m, Math.min(50 * f.serv, inGrams ? v : v * f.serv));   // grams stay the stored unit
   renderPlan();
 });
 document.getElementById("coverage").addEventListener("click", e => {
@@ -1413,7 +1450,13 @@ document.getElementById("btn-gapsfirst").addEventListener("click", e => {
   e.currentTarget.setAttribute("aria-pressed", String(gapsFirst));
   renderCoverage();
 });
-document.getElementById("btn-clear").addEventListener("click", () => { plan = {}; noteRemoved({}); renderPlan(); });
+document.getElementById("btn-clear").addEventListener("click", () => {
+  if (!Object.keys(plan).length) return;
+  noteRemoved({}); replaceDay({}, {}, [], "Day cleared");
+});
+document.getElementById("planlist").addEventListener("click", e => {
+  if (e.target.closest("#btn-sample")) replaceDay(Object.assign({}, SAMPLE_DAY), {}, [], "Sample day loaded");
+});
 
 /* ---------------- suggestions ---------------- */
 function deficits(p, tg){
@@ -1473,9 +1516,11 @@ document.getElementById("sugchips").addEventListener("click", e => {
 });
 function renderSuggestions(){
   const card = document.getElementById("sugcard");
-  const list = suggest(plan, pool(document.getElementById("sv-diet").value, "balanced", avoid));
-  const ul = limits(), load = ulLoad(plan, ul);
-  const over = Object.keys(ul).filter(n => load[n] > ul[n]).map(n => META[n].label);
+  // the pattern picked in Auto-solve applies here too: keto's carb cap, high-protein's protein target
+  const diet = document.getElementById("sv-diet").value, tg = dietTargets(diet);
+  const ul = Object.assign({}, limits(), dietCaps(diet)), load = ulLoad(plan, ul);
+  const list = suggest(plan, pool(diet, "balanced", avoid), null, ul, tg);
+  const over = Object.keys(ul).filter(n => load[n] > ul[n]).map(n => META[n] ? META[n].label : "Net carbs");
   card.hidden = false;
   document.getElementById("suglist").innerHTML = (over.length
     ? `<p class="rowhint" style="margin-bottom:12px">Your day is over the upper limit for ${over.join(", ")}.
@@ -1485,7 +1530,7 @@ function renderSuggestions(){
           <span class="sugwhy">1 &times; ${BY[s.k].sl} &middot; ${s.kcal} kcal</span>
           <span class="tagrow">${s.fixes.map(x => `<span class="tg">${x}</span>`).join("")}</span></span>
         <button class="btn ghost" data-add="${s.k}">Add</button></div>`).join("")
-    : (Object.keys(deficits(plan)).length
+    : (Object.keys(deficits(plan, tg)).length
         ? `<p class="empty">No food left to suggest &mdash; everything that would help is
              switched off above, or excluded by your diet rules.</p>`
         : `<p class="empty">Nothing left to fix &mdash; every target is met.</p>`));
@@ -1832,7 +1877,16 @@ function readSolveOpts(){
     seed: document.getElementById("sv-keep").value === "yes" ? plan : null,
     avoid: new Set(avoid)};
 }
-document.getElementById("sv-diet").addEventListener("change", () => { renderScarcity(); poolNote(); });
+// A result solved under other rules must not be opened as if it followed these (vegan, then a
+// yogurt-and-salmon day from before the change), and open suggestions follow the new pattern.
+function rulesChanged(){
+  const out = document.getElementById("solveout");
+  if (out.querySelector("[data-load]")) out.innerHTML = `<p class="rowhint" style="margin:0 0 12px">The
+    settings changed, so the earlier results were cleared. Solve again to see days for these rules.</p>`;
+  if (!document.getElementById("sugcard").hidden) renderSuggestions();
+}
+document.getElementById("sv-diet").addEventListener("change", () => { renderScarcity(); poolNote(); rulesChanged(); });
+["sv-max", "sv-style", "sv-keep"].forEach(id => document.getElementById(id).addEventListener("change", rulesChanged));
 document.getElementById("btn-solve").addEventListener("click", () => {
   const o = readSolveOpts();
   const p = solveDay(o);
@@ -1860,9 +1914,11 @@ document.getElementById("btn-solve5").addEventListener("click", () => {
 document.getElementById("solveout").addEventListener("click", e => {
   const b = e.target.closest("[data-load]"); if (!b) return;
   // built on the current day: keep its meals (fillMeals rescales them and places the new foods)
-  plan = knownOnly(JSON.parse(b.dataset.load));
-  if (!b.dataset.kept){ meals = {}; rowOrder = []; }
-  noteRemoved({}); renderPlan(); showTab("build");
+  const kept = !!b.dataset.kept;
+  noteRemoved({});
+  replaceDay(knownOnly(JSON.parse(b.dataset.load)), kept ? JSON.parse(JSON.stringify(meals)) : {},
+    kept ? rowOrder.slice() : [], "Opened the solved day");
+  showTab("build");
   window.scrollTo({top: 0, behavior: "smooth"});
 });
 
@@ -1881,7 +1937,7 @@ document.getElementById("avoidchips").addEventListener("click", e => {
   const t = c.dataset.avoid;
   if (avoid.has(t)) avoid.delete(t); else avoid.add(t);
   c.setAttribute("aria-pressed", String(avoid.has(t)));
-  poolNote(); renderScarcity(); persistLocal();
+  poolNote(); renderScarcity(); persistLocal(); rulesChanged();
 });
 
 /* ---------------- scarcity sidebar ---------------- */
@@ -1999,16 +2055,16 @@ function showTab(which){
   renderCoverage(); persistLocal();
   if (!document.getElementById("p-solve").hidden) renderScarcity();
   if (!document.getElementById("p-browse").hidden) renderBrowse();
+  rulesChanged();
 }));
 
 /* ---------------- persistence ---------------- */
 function persistLocal(){
   try { localStorage.setItem("completeday", JSON.stringify({plan, meals, rowOrder, addMeal, profile, recent,
-    avoid:[...avoid], sugOff:[...sugOff],
+    avoid:[...avoid], sugOff:[...sugOff], grams: inGrams,
     saved: savedCache.filter(x => x.id.startsWith("local-"))})); } catch (e) {}
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-// true when a saved current day was found (even an empty one the user cleared)
 function restoreLocal(){
   let s = null;
   try {
@@ -2020,14 +2076,14 @@ function restoreLocal(){
       if (MEALS[s.addMeal]) addMeal = s.addMeal;
       if (s.profile) profile = s.profile;
       if (s.avoid) avoid = new Set(s.avoid);
-      if (s.sugOff) sugOff = new Set(s.sugOff); }
+      if (s.sugOff) sugOff = new Set(s.sugOff);
+      inGrams = s.grams === true; }
     if (s && Array.isArray(s.saved)) savedCache = s.saved;
   } catch (e) {}
   renderSaved(savedCache);
   document.getElementById("sex").value = profile.sex;
   document.getElementById("age").value = String(profile.age);
   document.getElementById("kcal").value = profile.kcal;
-  return !!(s && s.plan);
 }
 function renderSaved(docs){
   const card = document.getElementById("savedcard");
@@ -2084,8 +2140,8 @@ document.getElementById("savedlist").addEventListener("click", async e => {
   const o = e.target.closest("[data-open]"), d = e.target.closest("[data-drop]");
   if (o){
     const s = savedCache.find(x => x.id === o.dataset.open);
-    if (s){ plan = knownOnly(s.plan); meals = cleanMeals(s.meals); rowOrder = cleanOrder(s.order);
-      noteRemoved(s.plan); renderPlan(); }
+    if (s){ noteRemoved(s.plan);
+      replaceDay(knownOnly(s.plan), cleanMeals(s.meals), cleanOrder(s.order), `Opened "${s.name}"`); }
   } else if (d){
     const id = d.dataset.drop;
     if (DB && !id.startsWith("local-")){ try { await DB.doc("plans/" + id).delete(); } catch (e) {} }
@@ -2263,7 +2319,8 @@ function restoreBackup(d){
 const addMealSel = document.getElementById("addmeal");
 addMealSel.innerHTML = MEALS.map((m, i) => `<option value="${i}">Add to ${m.toLowerCase()}</option>`).join("");
 addMealSel.addEventListener("change", () => { addMeal = +addMealSel.value; renderRecent(); persistLocal(); });
-const restored = restoreLocal();
+restoreLocal();
+showUnits();
 addMealSel.value = String(addMeal);
 renderCustomList();
 AVOIDABLE.forEach(([t]) => {
@@ -2274,11 +2331,6 @@ GROUPS.forEach(g => {
   const c = document.querySelector(`[data-sugoff="${g}"]`);
   if (c) c.setAttribute("aria-pressed", String(sugOff.has(g)));
 });
-if (!restored){
-  // a first visit opens in a realistic working state rather than an empty shell; a day you cleared
-  // stays clear
-  plan = {oats:60, milk:240, egg:100, spinach:150, salmon:113, sweetpot:200, almond:28, lentil:150};
-}
 renderPlan();
 showTab("build");
 initDb();
@@ -2298,8 +2350,9 @@ if (shared){
   box.hidden = false;
   document.getElementById("sharein-open").addEventListener("click", () => {
     importFoods(shared.foods);
-    plan = knownOnly(shared.plan); meals = cleanMeals(shared.meals); rowOrder = cleanOrder(shared.order);
-    noteRemoved(shared.plan); renderPlan(); box.hidden = true; dropHash();
+    noteRemoved(shared.plan);
+    replaceDay(knownOnly(shared.plan), cleanMeals(shared.meals), cleanOrder(shared.order), "Opened the shared day");
+    box.hidden = true; dropHash();
   });
   document.getElementById("sharein-ignore").addEventListener("click", () => { box.hidden = true; dropHash(); });
 }
