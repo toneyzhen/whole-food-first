@@ -143,26 +143,30 @@ function noteHTML(n){
 /* ---------------- coverage panel ---------------- */
 // Whole-food score: % of a day's calories from NOVA group 1 (unprocessed or minimally processed)
 // and group 2 (cooking ingredients). Group 3 and the two group-4 exceptions are the rest; your own
-// foods have no group and are left out. null when nothing in the day has a group.
+// foods have no group: they are left out of the score and their share is named (`ungraded`).
+// null for an empty day; pct is null when nothing in the day has a group.
 // Group 2 also holds oils and sugars, so they are shown separately: a day of fruit and added sugar
 // would otherwise read 100% "whole food". Shares are of the day's calories from grouped foods.
 const isOil = f => f.n[IDX.kcal] > 0 && 9 * f.n[IDX.fat] / f.n[IDX.kcal] > 0.8;
 const isSweetener = f => /\b(sugar|honey|syrup|molasses|agave)\b/i.test(f.name) || tagsOf(f.k).includes("addedsugar");
 function wholeFood(p){
-  let all = 0, whole = 0, oil = 0, sugar = 0;
+  let all = 0, whole = 0, oil = 0, sugar = 0, other = 0;
   for (const k in p){
-    const f = BY[k]; if (!f || !f.nova) continue;
+    const f = BY[k]; if (!f) continue;
     const kc = f.n[IDX.kcal] * p[k] / 100;
+    if (!f.nova){ other += kc; continue; }
     all += kc; if (f.nova <= 2) whole += kc;
     if (f.nova === 2){ if (isOil(f)) oil += kc; else if (isSweetener(f)) sugar += kc; }
   }
-  const pc = x => Math.round(100 * x / all);
-  return all > 0 ? {pct: pc(whole), oil: pc(oil), sugar: pc(sugar)} : null;
+  const pc = x => all ? Math.round(100 * x / all) : 0;
+  return all + other > 0 ? {pct: all ? pc(whole) : null, oil: pc(oil), sugar: pc(sugar),
+    ungraded: Math.round(100 * other / (all + other))} : null;
 }
 const wholeFoodPct = p => { const w = wholeFood(p); return w && w.pct; };
 // "incl. 6% added fat · 2% sugar" under the score (oil, butter, lard); empty when neither is in the day
-const wholeFoodSub = w => !w ? "" : [w.oil ? w.oil + "% added fat" : "", w.sugar ? w.sugar + "% sugar" : ""]
-  .filter(Boolean).join(" · ").replace(/^./, s => "incl. " + s);
+const wholeFoodSub = w => !w ? "" : [[w.oil ? w.oil + "% added fat" : "", w.sugar ? w.sugar + "% sugar" : ""]
+  .filter(Boolean).join(" · ").replace(/^./, s => "incl. " + s),
+  w.ungraded ? w.ungraded + "% of calories ungraded (your own foods)" : ""].filter(Boolean).join(" · ");
 // A counted nutrient at 85-99% of its target is roughly met: daily intake is noisy and food data
 // varies more than that, so it isn't shown as a shortfall.
 const ROUGHLY = 84.5;   // what shows as 85% (rounded) counts as roughly met, as 99.5% shows as 100% and counts as met
@@ -186,6 +190,7 @@ function renderCoverage(){
   rows.splice(ORDER.indexOf("carb") + 1, 0,
     {n: "netcarb", p: null, over: false, soft: false, ok: true, counted: false, amt: netcarb});
   const gaps = rows.filter(r => r.counted && !r.ok && !r.near), close = rows.filter(r => r.counted && r.near);
+  const overs = rows.filter(r => r.over), kcalPct = rows.find(r => r.n === "kcal").p;
   // lowest % first, so gaps lead; informational rows (sodium, fat, carbs, EPA+DHA) keep their order at the end
   const key = r => r.counted && r.p !== null ? r.p : Infinity;
   const sorted = gapsFirst
@@ -212,14 +217,16 @@ function renderCoverage(){
   const mass = Object.values(plan).reduce((a, b) => a + b, 0);
   const el = id => document.getElementById(id);
   el("s-met").textContent = met + "/" + TARGETS;
-  el("s-met").className = "v " + (met === TARGETS ? "good" : met ? "bad" : "");
+  el("s-met").className = "v " + (met === TARGETS && !overs.length ? "good" : met ? "bad" : "");
   el("s-kcal").textContent = Math.round(tot[IDX.kcal]);
   el("s-mass").textContent = Math.round(mass) + " g";
   const whole = wholeFood(plan);
   el("s-whole").textContent = whole === null ? "—" : whole.pct + "%";
   el("s-whole-sub").textContent = wholeFoodSub(whole);
   el("covhint").textContent = !Object.keys(plan).length ? "Add food to begin"
-    : [gaps.length ? gaps.length + " short" : "", close.length ? close.length + " roughly met" : ""].filter(Boolean).join(" · ")
+    : [overs.length ? "over the limit: " + overs.map(r => META[r.n].label).join(", ") : "",
+       gaps.length ? gaps.length + " short" : "", close.length ? close.length + " roughly met" : "",
+       kcalPct > 105 ? "calories " + Math.round(kcalPct) + "%" : ""].filter(Boolean).join(" · ").replace(/^./, c => c.toUpperCase())
       || "Every target met";
 }
 

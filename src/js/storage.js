@@ -1,33 +1,15 @@
 /* ---------------- persistence ---------------- */
-// The week view's log: each date's day as it last stood. A date is logged only once you change the
-// day on that date (planAtStart is the day as opened), so a day left open overnight isn't counted twice.
-let dayLog = {}, planAtStart = null;
-const LOG_DAYS = 28;
-const dateKey = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-function cleanLog(h){
-  const out = {};
-  if (h && typeof h === "object") Object.keys(h).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-LOG_DAYS)
-    .forEach(d => { const p = knownOnly(h[d]); if (Object.keys(p).length) out[d] = p; });
-  return out;
-}
-function logToday(){
-  if (planAtStart === null || JSON.stringify(plan) === planAtStart) return;
-  planAtStart = "";   // changed once: every later change is logged too, even one back to the start
-  const d = dateKey();
-  if (Object.keys(plan).length) dayLog[d] = Object.assign({}, plan); else delete dayLog[d];
-  dayLog = cleanLog(dayLog);
-}
 function persistLocal(){
-  logToday();
   try { localStorage.setItem("completeday", JSON.stringify({plan, meals, rowOrder, addMeal, profile, recent,
-    avoid:[...avoid], sugOff:[...sugOff], log: dayLog,
+    avoid:[...avoid], sugOff:[...sugOff],
     saved: savedCache.filter(x => x.id.startsWith("local-"))})); } catch (e) {}
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+// true when a saved current day was found (even an empty one the user cleared)
 function restoreLocal(){
+  let s = null;
   try {
-    const s = JSON.parse(localStorage.getItem("completeday") || "null");
+    s = JSON.parse(localStorage.getItem("completeday") || "null");
     if (s && s.plan){ plan = knownOnly(s.plan); meals = cleanMeals(s.meals); rowOrder = cleanOrder(s.rowOrder);
       noteRemoved(s.plan);
       // before this list existed, start it from the foods in the current day
@@ -37,12 +19,12 @@ function restoreLocal(){
       if (s.avoid) avoid = new Set(s.avoid);
       if (s.sugOff) sugOff = new Set(s.sugOff); }
     if (s && Array.isArray(s.saved)) savedCache = s.saved;
-    if (s) dayLog = cleanLog(s.log);
   } catch (e) {}
   renderSaved(savedCache);
   document.getElementById("sex").value = profile.sex;
   document.getElementById("age").value = String(profile.age);
   document.getElementById("kcal").value = profile.kcal;
+  return !!(s && s.plan);
 }
 function renderSaved(docs){
   const card = document.getElementById("savedcard");
@@ -172,7 +154,6 @@ document.getElementById("cflist").addEventListener("click", e => {
   if (!f || !confirm(`Delete "${f.name}"? It will also be removed from today's food.`)) return;
   FOODS.splice(FOODS.indexOf(f), 1); ALLKEYS.splice(ALLKEYS.indexOf(k), 1); delete BY[k];
   delete plan[k]; delete meals[k];
-  dayLog = cleanLog(dayLog);   // logged days that used it would no longer add up
   saveCustom(); foodsChanged(); renderPlan();
 });
 
@@ -228,7 +209,7 @@ document.getElementById("btn-share").addEventListener("click", async () => {
   catch (e) { msg.textContent = "Copy this link:"; field.focus(); field.select(); }
 });
 document.getElementById("btn-backup").addEventListener("click", () => {
-  const data = {app: "the-complete-day", v: 1, exported: new Date().toISOString(), plan, meals, order: rowOrder, profile, log: dayLog,
+  const data = {app: "the-complete-day", v: 1, exported: new Date().toISOString(), plan, meals, order: rowOrder, profile,
     saved: savedCache.map(({id, count, ...s}) => s), foods: customFoods().map(foodRecord)};
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type: "application/json"}));
   const a = document.createElement("a");
@@ -246,8 +227,8 @@ restoreFile.addEventListener("change", async () => {
   let d; try { d = JSON.parse(await file.text()); } catch (e) { d = null; }
   msg(restoreBackup(d));
 });
-// A backup file (untrusted: it can come from anywhere) adds saved days, your own foods and logged
-// days; nothing already here is replaced. Returns the message to show.
+// A backup file (untrusted: it can come from anywhere) adds saved days and your own foods; nothing
+// already here is replaced. Returns the message to show.
 function restoreBackup(d){
   // the app id stays "the-complete-day" (the old name), so backups from before the rename still restore
   if (!d || d.app !== "the-complete-day") return "That isn't a backup file from Whole Food First.";
@@ -268,14 +249,10 @@ function restoreBackup(d){
     savedCache.push({id: `local-${Date.now()}-${i}`, name, plan: p, meals: cleanMeals(s.meals), order: cleanOrder(s.order),
       count: Object.keys(p).length});
   });
-  // logged dates come back only where this browser has none
-  const had = dayLog;
-  dayLog = cleanLog(Object.assign(cleanLog(d.log), dayLog));
-  const nLog = Object.keys(dayLog).filter(k => !(k in had)).length;
   renderSaved(savedCache); persistLocal();
   const gone = left.size ? ` Left out because they are ultra-processed (NOVA group 4) and no longer in the app: ${
     [...left].join(", ")}.` : "";
-  return (nDays || nFoods || nLog ? `Restored ${nDays} saved day${nDays === 1 ? "" : "s"}, ${nLog} logged day${nLog === 1 ? "" : "s"} and ${nFoods} food${nFoods === 1 ? "" : "s"} of your own.`
+  return (nDays || nFoods ? `Restored ${nDays} saved day${nDays === 1 ? "" : "s"} and ${nFoods} food${nFoods === 1 ? "" : "s"} of your own.`
       : left.size ? "Nothing restored." : "Nothing new in that file: everything in it is already here.") + gone;
 }
 

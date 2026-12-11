@@ -115,14 +115,22 @@ inherited names like `toString` from share links), the share-link encoding and m
 - Keep it one self-contained file: no external scripts; Google Fonts is the only external request.
 - Recent foods (`recent`, builder.js) are recorded in `addFood`, which every add path uses, and
   stored with the current day; stored keys pass through `cleanRecent`.
-- The Week tab reads `dayLog` (storage.js; stored as `log`): local date `YYYY-MM-DD` -> that date's
-  plan. `persistLocal` logs today only once the plan differs from `planAtStart` (set in boot.js
-  after the first render), so opening the app never logs anything by itself. Every stored or
-  restored log goes through `cleanLog` (real dates, `knownOnly`, last `LOG_DAYS` = 28). Backups
-  carry it as `log`; a restore adds only dates this browser doesn't have. Don't name a global
-  `history`: it would shadow `window.history`, which `dropHash` uses.
+- The app is about today's day only. A Week tab (a dated log with averages) existed briefly in
+  2026-11 and was removed at Toney's request; older stored data and backups may still carry a
+  `log` field, which is ignored.
 - Coverage colours: met at 99.5%, "roughly met" from `ROUGHLY` (84.5%: anything shown as 85% after
-  rounding) up, a gap below that; the Week table uses the same thresholds.
+  rounding) up, a gap below that. The summary line (`covhint`) also names any upper limit the day
+  is over and calories past 105%, and says "Every target met" only when none of that applies.
+- Honest labels: a solved day is "Complete day" only when every target is met, no limit is over
+  and calories are within 105%. A kept day ("Keep my current day") keeps only foods
+  `pool(diet, "balanced", avoid)` allows; `planCard` names the ones it dropped. "Give me 5 options"
+  never passes the chosen food limit; `countFoods` (salt excluded) is the count shown.
+- The `raw` pattern is labelled "No cooking": `raw: 1` in the data means eaten as bought, so
+  pasteurized milk, cheese and canned fish carry it. The key stays `raw` for saved settings.
+- The sample day loads on a first visit only (`restoreLocal` returns whether a saved day exists),
+  so a day the user cleared stays clear.
+- Whole-food score: your own foods have no `nova`; `wholeFood` leaves them out of `pct` and
+  reports their share of calories as `ungraded`.
 - `fillMeals` places foods that have no meal (solved days) by `MEAL_SHARE` calorie shares and
   splits a portion over `SPLIT_AT` (2.2) servings over two meals; the smoke sweep checks every
   solved day's meals add up and no piece is past `SPLIT_AT`.

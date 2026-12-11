@@ -113,7 +113,10 @@ function solveDay(opts){
   const ks = pool(diet, style, opts.avoid), tg = dietTargets(diet),
         ul = Object.assign({}, limits(), dietCaps(diet));
   const sc = scarcityFor(ks);
-  let p = Object.assign({}, seed || {});
+  // a kept day keeps only foods these rules allow (vegan drops the milk); planCard names the rest.
+  // The bias's narrower pool ("ordinary") limits new picks only.
+  const allowed = new Set(pool(diet, "balanced", opts.avoid)), p = {};
+  for (const k in seed || {}) if (allowed.has(k)) p[k] = seed[k];
   // Alternate: add the food that best closes the remaining gap, then re-tune portions,
   // then look again. Tuning between picks stops the solver from adding a food for a gap
   // that a portion increase would already have closed.
@@ -354,12 +357,17 @@ function evaluate(p, diet){
 }
 function planCard(p, i, opts){
   const e = evaluate(p, opts && opts.diet), keys = Object.keys(p), m = fillMeals(p, opts && opts.seed ? meals : {});
-  const ok = !e.short.length && !e.over.length;
+  const kcalPct = Math.round(100 * e.kcal / targets().kcal), kcalHigh = kcalPct > 105;
+  const ok = !e.short.length && !e.over.length && !kcalHigh;
+  const dropped = opts && opts.seed ? Object.keys(opts.seed).filter(k => BY[k] && !(k in p)) : [];
   const flags = [];
   if (e.mn > D.softUl.Mn) flags.push(`Manganese ${Math.round(e.mn)} mg`);
   if (e.fe > 25) flags.push(`Iron ${Math.round(e.fe)} mg`);
   return `<div class="card" style="margin-bottom:14px">
-    <h3>${ok ? "Complete day" : "Best found"} &mdash; ${keys.length} foods</h3>
+    <h3>${ok ? "Complete day" : "Best found"} &mdash; ${countFoods(p)} foods${
+      keys.some(k => SEASONING.has(k)) ? " + iodized salt" : ""}</h3>
+    ${dropped.length ? `<div class="solvenote" style="padding-top:12px">Left out of your day because these
+      rules don't allow them: ${dropped.map(k => BY[k].name).join(", ")}.</div>` : ""}
     <div id="sv-${i}">${MEALS.map((_, mi) => {
       const mk = keys.filter(k => m[k][mi] > 0);   // a big portion can be split over two meals
       return mk.length ? mealHeader(mi, mk.reduce((a, k) => a + kcalOf(k, m[k][mi]), 0), false)
@@ -381,6 +389,8 @@ function planCard(p, i, opts){
     <div class="solvenote" style="padding-top:12px">Net carbs
       <b>${Math.round(e.netcarb)} g</b> &middot; ${Math.round(e.proPct)}% of calories from
       protein &middot; ${Math.round(e.fatPct)}% from fat.</div>
+    ${kcalHigh ? `<div class="solvenote" style="padding-top:12px">Calories ${kcalPct}% of your
+      ${targets().kcal} kcal target: with these rules, covering every nutrient takes more energy than that.</div>` : ""}
     ${e.over.length ? `<div class="solvenote" style="padding-top:12px">Over the limit:
       ${e.over.map(n => META[n] ? META[n].label : n).join(", ")}.</div>` : ""}
     ${e.short.length ? `<div class="solvenote" style="padding-top:12px">Still short:
@@ -413,13 +423,14 @@ document.getElementById("btn-solve").addEventListener("click", () => {
 });
 document.getElementById("btn-solve5").addEventListener("click", () => {
   const o = readSolveOpts();
+  // never more foods than the limit you picked; fewer gives other shapes of day
   const variants = [["balanced", 0], ["fewest", 0], ["light", 0], ["ordinary", 0],
-                    ["balanced", 3], ["light", 3], ["balanced", -2]];
+                    ["balanced", -1], ["light", -1], ["balanced", -2]];
   const seen = new Set(), out = [];
   variants.forEach(([st, dMax]) => {
     if (out.length >= 5) return;
     const p = solveDay(Object.assign({}, o, {style: st,
-      maxFoods: Math.max(3, o.maxFoods + dMax)}));
+      maxFoods: Math.min(o.maxFoods, Math.max(3, o.maxFoods + dMax))}));
     const sig = Object.keys(p).sort().join("|");
     if (seen.has(sig)) return;
     seen.add(sig); out.push(p);

@@ -2,7 +2,7 @@
 const addMealSel = document.getElementById("addmeal");
 addMealSel.innerHTML = MEALS.map((m, i) => `<option value="${i}">Add to ${m.toLowerCase()}</option>`).join("");
 addMealSel.addEventListener("change", () => { addMeal = +addMealSel.value; renderRecent(); persistLocal(); });
-restoreLocal();
+const restored = restoreLocal();
 addMealSel.value = String(addMeal);
 renderCustomList();
 AVOIDABLE.forEach(([t]) => {
@@ -13,12 +13,12 @@ GROUPS.forEach(g => {
   const c = document.querySelector(`[data-sugoff="${g}"]`);
   if (c) c.setAttribute("aria-pressed", String(sugOff.has(g)));
 });
-if (!Object.keys(plan).length){
-  // open in a realistic working state rather than an empty shell
+if (!restored){
+  // a first visit opens in a realistic working state rather than an empty shell; a day you cleared
+  // stays clear
   plan = {oats:60, milk:240, egg:100, spinach:150, salmon:113, sweetpot:200, almond:28, lentil:150};
 }
 renderPlan();
-planAtStart = JSON.stringify(plan);   // from here on, a change to the day logs it for the week view
 showTab("build");
 initDb();
 // A shared day never replaces today's without asking.
@@ -54,6 +54,5 @@ addEventListener("storage", e => {
     savedCache = savedCache.filter(x => !x.id.startsWith("local-"))
       .concat(s && Array.isArray(s.saved) ? s.saved : []);
     renderSaved(savedCache);
-    if (s) dayLog = cleanLog(s.log);
   } catch (err) {}
 });

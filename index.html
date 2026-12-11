@@ -323,10 +323,6 @@ td{padding:8px 12px;border-bottom:1px solid var(--rule);text-align:right;
 td:first-child{font-family:var(--display);font-size:13.5px;color:var(--ink);font-weight:500}
 td.cat{font-family:var(--display);font-size:11.5px;color:var(--muted);text-align:left}
 tbody tr:hover{background:var(--sunk)}
-#wktable td.gap{color:var(--rust);background:var(--rust-soft)}
-#wktable td.near{color:var(--pine)}
-#wktable td.none{color:var(--faint)}
-#wktable th:nth-child(2),#wktable td:nth-child(2){font-weight:700;border-right:1px solid var(--rule-hard)}
 .addcell button{font-family:var(--display);font-size:11px;font-weight:600;padding:3px 9px;
   border:1px solid var(--rule);border-radius:100px;background:none;color:var(--pine)}
 .addcell button:hover{background:var(--pine-soft)}
@@ -381,7 +377,6 @@ footer b{color:var(--muted);font-weight:600}
     <button class="tab" role="tab" id="tab-build" aria-controls="p-build" aria-selected="true">Build a day</button>
     <button class="tab" role="tab" id="tab-solve" aria-controls="p-solve" aria-selected="false">Auto-solve</button>
     <button class="tab" role="tab" id="tab-browse" aria-controls="p-browse" aria-selected="false">Food ranking</button>
-    <button class="tab" role="tab" id="tab-week" aria-controls="p-week" aria-selected="false">Week</button>
   </div>
 </header>
 
@@ -497,7 +492,7 @@ footer b{color:var(--muted);font-weight:600}
       <div class="sum four">
         <div class="sumcell"><span class="k">Targets met</span><span class="v" id="s-met">0/27</span></div>
         <div class="sumcell"><span class="k">Calories</span><span class="v" id="s-kcal">0</span></div>
-        <div class="sumcell" title="Share of calories from NOVA group 1 (unprocessed or minimally processed) and group 2 (cooking ingredients). The rest is group 3 processed food and the two fortified-milk exceptions; your own foods are left out.">
+        <div class="sumcell" title="Share of calories from NOVA group 1 (unprocessed or minimally processed) and group 2 (cooking ingredients). The rest is group 3 processed food and the two fortified-milk exceptions. Your own foods have no group: they are left out, and their share of calories is shown below.">
           <span class="k">Whole food</span><span class="v" id="s-whole">&mdash;</span>
           <span class="sub" id="s-whole-sub"></span></div>
         <div class="sumcell"><span class="k">Food weight</span><span class="v" id="s-mass">0 g</span></div>
@@ -534,7 +529,7 @@ footer b{color:var(--muted);font-weight:600}
             <option value="whole30">Whole30</option>
             <option value="mediterranean">Mediterranean</option>
             <option value="carnivore">Carnivore</option>
-            <option value="raw">Raw</option>
+            <option value="raw">No cooking</option>
           </optgroup></select></div>
         <div class="fld"><label for="sv-max">Max foods</label><select id="sv-max">
           <option>3</option><option>4</option><option>5</option><option>7</option>
@@ -593,17 +588,6 @@ footer b{color:var(--muted);font-weight:600}
   </div>
 </div>
 
-<!-- ============================ WEEK ============================ -->
-<div class="panel" id="p-week" role="tabpanel" aria-labelledby="tab-week" hidden>
-  <div class="card" style="margin-top:24px">
-    <h3>Your last seven days</h3>
-    <p class="rowhint" id="wk-note" style="margin:0;padding:14px 18px 12px"></p>
-    <div class="tblwrap"><table id="wktable"><thead></thead><tbody></tbody></table></div>
-    <p class="avoidnote" style="padding:10px 18px 14px">Each date shows the day as you last left it in
-    Build a day on that date, against your current targets. Kept in this browser only (backups include it).</p>
-  </div>
-</div>
-
 <footer>
   <div><h4>Targets</h4>
     <p>The US Dietary Reference Intakes for your sex and age: the RDA where one exists, otherwise
@@ -636,8 +620,8 @@ footer b{color:var(--muted);font-weight:600}
     varies several-fold (the nori figure is for toasted sheets), and kelp is far higher and
     genuinely risky.</p></div>
   <div><h4>Diet patterns</h4>
-    <p>Food-selection rules, not certifications; &ldquo;raw&rdquo; means edible as listed without
-    cooking. Some patterns can&rsquo;t meet every target (carnivore has no fiber or vitamin C;
+    <p>Food-selection rules, not certifications; &ldquo;no cooking&rdquo; means eaten as bought, with no
+    cooking at home, so pasteurized milk, cheese and canned fish count. Some patterns can&rsquo;t meet every target (carnivore has no fiber or vitamin C;
     vegans need a fortified food for B12), and the app says so. Allergen exclusions are a convenience,
     not a guarantee: always check the label of the product you buy.</p></div>
   <div><h4>Not medical advice</h4>
@@ -689,7 +673,7 @@ const DIETS = {
   lowcarb:      {label:"Low-carb",      cls:ALLCLS, netCarbMax:100},
   highprotein:  {label:"High-protein",  cls:ALLCLS, proteinPct:25},
   carnivore:    {label:"Carnivore",     cls:["dairy","egg","fish","meat"], no:["grain","addedsugar"]},
-  raw:          {label:"Raw",           cls:ALLCLS, rawOnly:true},
+  raw:          {label:"No cooking",    cls:ALLCLS, rawOnly:true},   // key stays "raw": saved settings use it
 };
 const AVOIDABLE = [["dairy","Dairy"],["egg","Eggs"],["gluten","Gluten"],["peanut","Peanuts"],
   ["treenut","Tree nuts"],["soy","Soy"],["fish","Fish"],["shellfish","Shellfish"],
@@ -984,26 +968,30 @@ function noteHTML(n){
 /* ---------------- coverage panel ---------------- */
 // Whole-food score: % of a day's calories from NOVA group 1 (unprocessed or minimally processed)
 // and group 2 (cooking ingredients). Group 3 and the two group-4 exceptions are the rest; your own
-// foods have no group and are left out. null when nothing in the day has a group.
+// foods have no group: they are left out of the score and their share is named (`ungraded`).
+// null for an empty day; pct is null when nothing in the day has a group.
 // Group 2 also holds oils and sugars, so they are shown separately: a day of fruit and added sugar
 // would otherwise read 100% "whole food". Shares are of the day's calories from grouped foods.
 const isOil = f => f.n[IDX.kcal] > 0 && 9 * f.n[IDX.fat] / f.n[IDX.kcal] > 0.8;
 const isSweetener = f => /\b(sugar|honey|syrup|molasses|agave)\b/i.test(f.name) || tagsOf(f.k).includes("addedsugar");
 function wholeFood(p){
-  let all = 0, whole = 0, oil = 0, sugar = 0;
+  let all = 0, whole = 0, oil = 0, sugar = 0, other = 0;
   for (const k in p){
-    const f = BY[k]; if (!f || !f.nova) continue;
+    const f = BY[k]; if (!f) continue;
     const kc = f.n[IDX.kcal] * p[k] / 100;
+    if (!f.nova){ other += kc; continue; }
     all += kc; if (f.nova <= 2) whole += kc;
     if (f.nova === 2){ if (isOil(f)) oil += kc; else if (isSweetener(f)) sugar += kc; }
   }
-  const pc = x => Math.round(100 * x / all);
-  return all > 0 ? {pct: pc(whole), oil: pc(oil), sugar: pc(sugar)} : null;
+  const pc = x => all ? Math.round(100 * x / all) : 0;
+  return all + other > 0 ? {pct: all ? pc(whole) : null, oil: pc(oil), sugar: pc(sugar),
+    ungraded: Math.round(100 * other / (all + other))} : null;
 }
 const wholeFoodPct = p => { const w = wholeFood(p); return w && w.pct; };
 // "incl. 6% added fat · 2% sugar" under the score (oil, butter, lard); empty when neither is in the day
-const wholeFoodSub = w => !w ? "" : [w.oil ? w.oil + "% added fat" : "", w.sugar ? w.sugar + "% sugar" : ""]
-  .filter(Boolean).join(" · ").replace(/^./, s => "incl. " + s);
+const wholeFoodSub = w => !w ? "" : [[w.oil ? w.oil + "% added fat" : "", w.sugar ? w.sugar + "% sugar" : ""]
+  .filter(Boolean).join(" · ").replace(/^./, s => "incl. " + s),
+  w.ungraded ? w.ungraded + "% of calories ungraded (your own foods)" : ""].filter(Boolean).join(" · ");
 // A counted nutrient at 85-99% of its target is roughly met: daily intake is noisy and food data
 // varies more than that, so it isn't shown as a shortfall.
 const ROUGHLY = 84.5;   // what shows as 85% (rounded) counts as roughly met, as 99.5% shows as 100% and counts as met
@@ -1027,6 +1015,7 @@ function renderCoverage(){
   rows.splice(ORDER.indexOf("carb") + 1, 0,
     {n: "netcarb", p: null, over: false, soft: false, ok: true, counted: false, amt: netcarb});
   const gaps = rows.filter(r => r.counted && !r.ok && !r.near), close = rows.filter(r => r.counted && r.near);
+  const overs = rows.filter(r => r.over), kcalPct = rows.find(r => r.n === "kcal").p;
   // lowest % first, so gaps lead; informational rows (sodium, fat, carbs, EPA+DHA) keep their order at the end
   const key = r => r.counted && r.p !== null ? r.p : Infinity;
   const sorted = gapsFirst
@@ -1053,14 +1042,16 @@ function renderCoverage(){
   const mass = Object.values(plan).reduce((a, b) => a + b, 0);
   const el = id => document.getElementById(id);
   el("s-met").textContent = met + "/" + TARGETS;
-  el("s-met").className = "v " + (met === TARGETS ? "good" : met ? "bad" : "");
+  el("s-met").className = "v " + (met === TARGETS && !overs.length ? "good" : met ? "bad" : "");
   el("s-kcal").textContent = Math.round(tot[IDX.kcal]);
   el("s-mass").textContent = Math.round(mass) + " g";
   const whole = wholeFood(plan);
   el("s-whole").textContent = whole === null ? "—" : whole.pct + "%";
   el("s-whole-sub").textContent = wholeFoodSub(whole);
   el("covhint").textContent = !Object.keys(plan).length ? "Add food to begin"
-    : [gaps.length ? gaps.length + " short" : "", close.length ? close.length + " roughly met" : ""].filter(Boolean).join(" · ")
+    : [overs.length ? "over the limit: " + overs.map(r => META[r.n].label).join(", ") : "",
+       gaps.length ? gaps.length + " short" : "", close.length ? close.length + " roughly met" : "",
+       kcalPct > 105 ? "calories " + Math.round(kcalPct) + "%" : ""].filter(Boolean).join(" · ").replace(/^./, c => c.toUpperCase())
       || "Every target met";
 }
 
@@ -1539,7 +1530,10 @@ function solveDay(opts){
   const ks = pool(diet, style, opts.avoid), tg = dietTargets(diet),
         ul = Object.assign({}, limits(), dietCaps(diet));
   const sc = scarcityFor(ks);
-  let p = Object.assign({}, seed || {});
+  // a kept day keeps only foods these rules allow (vegan drops the milk); planCard names the rest.
+  // The bias's narrower pool ("ordinary") limits new picks only.
+  const allowed = new Set(pool(diet, "balanced", opts.avoid)), p = {};
+  for (const k in seed || {}) if (allowed.has(k)) p[k] = seed[k];
   // Alternate: add the food that best closes the remaining gap, then re-tune portions,
   // then look again. Tuning between picks stops the solver from adding a food for a gap
   // that a portion increase would already have closed.
@@ -1780,12 +1774,17 @@ function evaluate(p, diet){
 }
 function planCard(p, i, opts){
   const e = evaluate(p, opts && opts.diet), keys = Object.keys(p), m = fillMeals(p, opts && opts.seed ? meals : {});
-  const ok = !e.short.length && !e.over.length;
+  const kcalPct = Math.round(100 * e.kcal / targets().kcal), kcalHigh = kcalPct > 105;
+  const ok = !e.short.length && !e.over.length && !kcalHigh;
+  const dropped = opts && opts.seed ? Object.keys(opts.seed).filter(k => BY[k] && !(k in p)) : [];
   const flags = [];
   if (e.mn > D.softUl.Mn) flags.push(`Manganese ${Math.round(e.mn)} mg`);
   if (e.fe > 25) flags.push(`Iron ${Math.round(e.fe)} mg`);
   return `<div class="card" style="margin-bottom:14px">
-    <h3>${ok ? "Complete day" : "Best found"} &mdash; ${keys.length} foods</h3>
+    <h3>${ok ? "Complete day" : "Best found"} &mdash; ${countFoods(p)} foods${
+      keys.some(k => SEASONING.has(k)) ? " + iodized salt" : ""}</h3>
+    ${dropped.length ? `<div class="solvenote" style="padding-top:12px">Left out of your day because these
+      rules don't allow them: ${dropped.map(k => BY[k].name).join(", ")}.</div>` : ""}
     <div id="sv-${i}">${MEALS.map((_, mi) => {
       const mk = keys.filter(k => m[k][mi] > 0);   // a big portion can be split over two meals
       return mk.length ? mealHeader(mi, mk.reduce((a, k) => a + kcalOf(k, m[k][mi]), 0), false)
@@ -1807,6 +1806,8 @@ function planCard(p, i, opts){
     <div class="solvenote" style="padding-top:12px">Net carbs
       <b>${Math.round(e.netcarb)} g</b> &middot; ${Math.round(e.proPct)}% of calories from
       protein &middot; ${Math.round(e.fatPct)}% from fat.</div>
+    ${kcalHigh ? `<div class="solvenote" style="padding-top:12px">Calories ${kcalPct}% of your
+      ${targets().kcal} kcal target: with these rules, covering every nutrient takes more energy than that.</div>` : ""}
     ${e.over.length ? `<div class="solvenote" style="padding-top:12px">Over the limit:
       ${e.over.map(n => META[n] ? META[n].label : n).join(", ")}.</div>` : ""}
     ${e.short.length ? `<div class="solvenote" style="padding-top:12px">Still short:
@@ -1839,13 +1840,14 @@ document.getElementById("btn-solve").addEventListener("click", () => {
 });
 document.getElementById("btn-solve5").addEventListener("click", () => {
   const o = readSolveOpts();
+  // never more foods than the limit you picked; fewer gives other shapes of day
   const variants = [["balanced", 0], ["fewest", 0], ["light", 0], ["ordinary", 0],
-                    ["balanced", 3], ["light", 3], ["balanced", -2]];
+                    ["balanced", -1], ["light", -1], ["balanced", -2]];
   const seen = new Set(), out = [];
   variants.forEach(([st, dMax]) => {
     if (out.length >= 5) return;
     const p = solveDay(Object.assign({}, o, {style: st,
-      maxFoods: Math.max(3, o.maxFoods + dMax)}));
+      maxFoods: Math.min(o.maxFoods, Math.max(3, o.maxFoods + dMax))}));
     const sig = Object.keys(p).sort().join("|");
     if (seen.has(sig)) return;
     seen.add(sig); out.push(p);
@@ -1973,48 +1975,16 @@ document.querySelector("#brtable").addEventListener("click", e => {
   b.textContent = "Added"; setTimeout(() => { b.textContent = "Add"; }, 1100);
 });
 
-/* ---------------- week ---------------- */
-// The last seven dates, each the day as you last left it on that date, against today's targets.
-function renderWeek(){
-  const t = targets(), days = [];
-  // newest first, after the average, so a phone shows the useful columns without scrolling
-  for (let i = 0; i < 7; i++){ const d = new Date(); d.setDate(d.getDate() - i); days.push(dateKey(d)); }
-  const logged = days.filter(d => dayLog[d]), tot = Object.fromEntries(logged.map(d => [d, totals(dayLog[d])]));
-  const ns = ["kcal"].concat(COUNTED).filter(n => t[n]);
-  const pct = (v, n) => 100 * v / t[n];
-  const cell = p => p === null ? `<td class="none">&mdash;</td>`
-    : p >= 99.5 ? `<td>${Math.round(p)}%</td>`
-    : `<td class="${p >= ROUGHLY ? "near" : "gap"}">${p >= ROUGHLY ? "\u2248" : ""}${Math.round(p)}%</td>`;
-  // today's day may still be in progress (breakfast only at 9 am), so it counts toward the average
-  // only when nothing earlier is logged
-  const past = logged.filter(d => d !== days[0]), avgDays = past.length ? past : logged;
-  const avgs = ns.map(n => avgDays.length ? pct(avgDays.reduce((a, d) => a + tot[d][IDX[n]], 0) / avgDays.length, n) : null);
-  const met = avgs.filter(p => p !== null && p >= 99.5).length,
-        near = avgs.filter(p => p !== null && p < 99.5 && p >= ROUGHLY).length;
-  document.getElementById("wk-note").textContent = !logged.length
-    ? "Nothing logged yet. Each date you change your day in Build a day, it is logged here."
-    : `On average over ${avgDays.length} logged day${avgDays.length === 1 ? "" : "s"}${
-        avgDays.length < logged.length ? " before today" : ""}: ${met} of ${ns.length} targets met`
-      + (near ? `, ${near} roughly (85% or more)` : "")
-      + ". The body stores several nutrients (vitamins A, D, B12), so the week's average matters more than any one day.";
-  const head = d => { const x = new Date(d + "T12:00"); return `${x.toLocaleDateString(undefined, {weekday: "short"})} ${x.getDate()}`; };
-  document.querySelector("#wktable thead").innerHTML = `<tr><th>Nutrient</th><th>Average</th>${
-    days.map(d => `<th>${head(d)}</th>`).join("")}</tr>`;
-  document.querySelector("#wktable tbody").innerHTML = ns.map((n, j) => `<tr><td>${META[n].label}</td>${cell(avgs[j])}${
-    days.map(d => cell(tot[d] ? pct(tot[d][IDX[n]], n) : null)).join("")}</tr>`).join("");
-}
-
 /* ---------------- tabs ---------------- */
 function showTab(which){
-  ["build","solve","browse","week"].forEach(t => {
+  ["build","solve","browse"].forEach(t => {
     document.getElementById("tab-" + t).setAttribute("aria-selected", String(t === which));
     document.getElementById("p-" + t).hidden = t !== which;
   });
   if (which === "solve"){ renderScarcity(); poolNote(); }
   if (which === "browse") renderBrowse();
-  if (which === "week") renderWeek();
 }
-["build","solve","browse","week"].forEach(t =>
+["build","solve","browse"].forEach(t =>
   document.getElementById("tab-" + t).addEventListener("click", () => showTab(t)));
 
 /* ---------------- profile ---------------- */
@@ -2026,39 +1996,20 @@ function showTab(which){
   renderCoverage(); persistLocal();
   if (!document.getElementById("p-solve").hidden) renderScarcity();
   if (!document.getElementById("p-browse").hidden) renderBrowse();
-  if (!document.getElementById("p-week").hidden) renderWeek();
 }));
 
 /* ---------------- persistence ---------------- */
-// The week view's log: each date's day as it last stood. A date is logged only once you change the
-// day on that date (planAtStart is the day as opened), so a day left open overnight isn't counted twice.
-let dayLog = {}, planAtStart = null;
-const LOG_DAYS = 28;
-const dateKey = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-function cleanLog(h){
-  const out = {};
-  if (h && typeof h === "object") Object.keys(h).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-LOG_DAYS)
-    .forEach(d => { const p = knownOnly(h[d]); if (Object.keys(p).length) out[d] = p; });
-  return out;
-}
-function logToday(){
-  if (planAtStart === null || JSON.stringify(plan) === planAtStart) return;
-  planAtStart = "";   // changed once: every later change is logged too, even one back to the start
-  const d = dateKey();
-  if (Object.keys(plan).length) dayLog[d] = Object.assign({}, plan); else delete dayLog[d];
-  dayLog = cleanLog(dayLog);
-}
 function persistLocal(){
-  logToday();
   try { localStorage.setItem("completeday", JSON.stringify({plan, meals, rowOrder, addMeal, profile, recent,
-    avoid:[...avoid], sugOff:[...sugOff], log: dayLog,
+    avoid:[...avoid], sugOff:[...sugOff],
     saved: savedCache.filter(x => x.id.startsWith("local-"))})); } catch (e) {}
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+// true when a saved current day was found (even an empty one the user cleared)
 function restoreLocal(){
+  let s = null;
   try {
-    const s = JSON.parse(localStorage.getItem("completeday") || "null");
+    s = JSON.parse(localStorage.getItem("completeday") || "null");
     if (s && s.plan){ plan = knownOnly(s.plan); meals = cleanMeals(s.meals); rowOrder = cleanOrder(s.rowOrder);
       noteRemoved(s.plan);
       // before this list existed, start it from the foods in the current day
@@ -2068,12 +2019,12 @@ function restoreLocal(){
       if (s.avoid) avoid = new Set(s.avoid);
       if (s.sugOff) sugOff = new Set(s.sugOff); }
     if (s && Array.isArray(s.saved)) savedCache = s.saved;
-    if (s) dayLog = cleanLog(s.log);
   } catch (e) {}
   renderSaved(savedCache);
   document.getElementById("sex").value = profile.sex;
   document.getElementById("age").value = String(profile.age);
   document.getElementById("kcal").value = profile.kcal;
+  return !!(s && s.plan);
 }
 function renderSaved(docs){
   const card = document.getElementById("savedcard");
@@ -2203,7 +2154,6 @@ document.getElementById("cflist").addEventListener("click", e => {
   if (!f || !confirm(`Delete "${f.name}"? It will also be removed from today's food.`)) return;
   FOODS.splice(FOODS.indexOf(f), 1); ALLKEYS.splice(ALLKEYS.indexOf(k), 1); delete BY[k];
   delete plan[k]; delete meals[k];
-  dayLog = cleanLog(dayLog);   // logged days that used it would no longer add up
   saveCustom(); foodsChanged(); renderPlan();
 });
 
@@ -2259,7 +2209,7 @@ document.getElementById("btn-share").addEventListener("click", async () => {
   catch (e) { msg.textContent = "Copy this link:"; field.focus(); field.select(); }
 });
 document.getElementById("btn-backup").addEventListener("click", () => {
-  const data = {app: "the-complete-day", v: 1, exported: new Date().toISOString(), plan, meals, order: rowOrder, profile, log: dayLog,
+  const data = {app: "the-complete-day", v: 1, exported: new Date().toISOString(), plan, meals, order: rowOrder, profile,
     saved: savedCache.map(({id, count, ...s}) => s), foods: customFoods().map(foodRecord)};
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type: "application/json"}));
   const a = document.createElement("a");
@@ -2277,8 +2227,8 @@ restoreFile.addEventListener("change", async () => {
   let d; try { d = JSON.parse(await file.text()); } catch (e) { d = null; }
   msg(restoreBackup(d));
 });
-// A backup file (untrusted: it can come from anywhere) adds saved days, your own foods and logged
-// days; nothing already here is replaced. Returns the message to show.
+// A backup file (untrusted: it can come from anywhere) adds saved days and your own foods; nothing
+// already here is replaced. Returns the message to show.
 function restoreBackup(d){
   // the app id stays "the-complete-day" (the old name), so backups from before the rename still restore
   if (!d || d.app !== "the-complete-day") return "That isn't a backup file from Whole Food First.";
@@ -2299,14 +2249,10 @@ function restoreBackup(d){
     savedCache.push({id: `local-${Date.now()}-${i}`, name, plan: p, meals: cleanMeals(s.meals), order: cleanOrder(s.order),
       count: Object.keys(p).length});
   });
-  // logged dates come back only where this browser has none
-  const had = dayLog;
-  dayLog = cleanLog(Object.assign(cleanLog(d.log), dayLog));
-  const nLog = Object.keys(dayLog).filter(k => !(k in had)).length;
   renderSaved(savedCache); persistLocal();
   const gone = left.size ? ` Left out because they are ultra-processed (NOVA group 4) and no longer in the app: ${
     [...left].join(", ")}.` : "";
-  return (nDays || nFoods || nLog ? `Restored ${nDays} saved day${nDays === 1 ? "" : "s"}, ${nLog} logged day${nLog === 1 ? "" : "s"} and ${nFoods} food${nFoods === 1 ? "" : "s"} of your own.`
+  return (nDays || nFoods ? `Restored ${nDays} saved day${nDays === 1 ? "" : "s"} and ${nFoods} food${nFoods === 1 ? "" : "s"} of your own.`
       : left.size ? "Nothing restored." : "Nothing new in that file: everything in it is already here.") + gone;
 }
 
@@ -2314,7 +2260,7 @@ function restoreBackup(d){
 const addMealSel = document.getElementById("addmeal");
 addMealSel.innerHTML = MEALS.map((m, i) => `<option value="${i}">Add to ${m.toLowerCase()}</option>`).join("");
 addMealSel.addEventListener("change", () => { addMeal = +addMealSel.value; renderRecent(); persistLocal(); });
-restoreLocal();
+const restored = restoreLocal();
 addMealSel.value = String(addMeal);
 renderCustomList();
 AVOIDABLE.forEach(([t]) => {
@@ -2325,12 +2271,12 @@ GROUPS.forEach(g => {
   const c = document.querySelector(`[data-sugoff="${g}"]`);
   if (c) c.setAttribute("aria-pressed", String(sugOff.has(g)));
 });
-if (!Object.keys(plan).length){
-  // open in a realistic working state rather than an empty shell
+if (!restored){
+  // a first visit opens in a realistic working state rather than an empty shell; a day you cleared
+  // stays clear
   plan = {oats:60, milk:240, egg:100, spinach:150, salmon:113, sweetpot:200, almond:28, lentil:150};
 }
 renderPlan();
-planAtStart = JSON.stringify(plan);   // from here on, a change to the day logs it for the week view
 showTab("build");
 initDb();
 // A shared day never replaces today's without asking.
@@ -2366,7 +2312,6 @@ addEventListener("storage", e => {
     savedCache = savedCache.filter(x => !x.id.startsWith("local-"))
       .concat(s && Array.isArray(s.saved) ? s.saved : []);
     renderSaved(savedCache);
-    if (s) dayLog = cleanLog(s.log);
   } catch (err) {}
 });
 </script>

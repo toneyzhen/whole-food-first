@@ -14,9 +14,13 @@ No install, no server, no account.
 with calories per meal; drag a food (or use the arrow keys) to move it between meals. The same
 food can appear in more than one meal: pick the meal next to the search box and add it again. A coverage
 panel shows every target as a bar: gaps (under 85%), roughly met (85–99%, marked ≈) and
-upper-limit breaches are highlighted. A **whole-food score** gives the share of the day's calories
-from NOVA group 1 and 2 foods, and names how much of it is added fat (oil, butter, lard) and how much sugar or honey (both
-group 2, so they count as whole food, but they are not what the score is meant to reward).
+upper-limit breaches are highlighted, and its summary line names any limit you are over and
+calories past 105% (it says "Every target met" only when nothing is short, over a limit or far
+over calories). Clear day empties the day for good; the sample day appears on a first visit only.
+A **whole-food score** gives the share of the day's calories from NOVA group 1 and 2 foods, and
+names how much of it is added fat (oil, butter, lard) and how much sugar or honey (both group 2,
+so they count as whole food, but they are not what the score is meant to reward). Your own foods
+have no NOVA group: they are left out of the score, and their share of calories is shown as ungraded.
 
 **Recent foods.** Your six most recently added foods sit in one line under the search box, one
 tap each to add a serving again (they're kept in this browser).
@@ -50,11 +54,15 @@ was removed still opens, and the builder names what was left out.
 matters, lists which foods in your day supply it (amount and share), and offers the richest
 servings you could add, one tap each.
 
-**Auto-solve.** Pick a pattern and a food limit and the solver builds a complete day:
+**Auto-solve.** Pick a pattern and a food limit and the solver builds a complete day. The limit is
+a cap for every option (iodized salt is a seasoning and doesn't count). "Keep my current day" keeps
+only the foods the pattern and exclusions allow, and names the ones it left out. A day is called
+complete only when every target is met, nothing is over a limit and calories are within 5%:
 
 - Base: anything, pescatarian, vegetarian, vegan
 - Macro patterns: keto (≤30 g net carb), low-carb (≤100 g), high-protein (≥25% kcal),
-  paleo, Whole30, Mediterranean, carnivore, raw
+  paleo, Whole30, Mediterranean, carnivore, no cooking (eaten as bought: pasteurized milk,
+  cheese and canned fish count)
 - Exclusions that stack with any pattern: dairy, eggs, gluten, peanuts, tree nuts, soy, fish,
   shellfish, sesame, nightshades, fortified foods. They are a convenience, not a guarantee: they
   go by the tags each food was given from its USDA description, and real products differ. With an
@@ -89,16 +97,10 @@ across all foods or any set of categories you pick.
 Per 100 kcal favors low-calorie foods like leafy greens; per serving shows what a normal portion
 delivers. Foods under 10 kcal per 100 g (coffee, tea) aren't ranked per 100 kcal.
 
-**Week.** Each date you change your day in Build a day, the day is logged under that date (as you
-last left it). The Week tab shows the last seven dates against your targets, newest first, with
-the average of the logged days beside them, since several nutrients (vitamins A, D and B12) are
-stored and a week's average matters more than any single day. The last 28 dates are kept, in this
-browser only.
-
 **Your own foods.** Copy a Nutrition Facts label (per serving, as printed) and the app converts
 it to per 100 g. Blank nutrients count as zero, like the built-in data; calories and sodium are
 required. Say what it contains (plants only, dairy, egg, fish, meat) and tick allergens so diet
-patterns and exclusions treat it correctly. Paleo, Whole30, Mediterranean and raw leave your foods
+patterns and exclusions treat it correctly. Paleo, Whole30, Mediterranean and no cooking leave your foods
 out, since the label doesn't say whether it has grain, legumes, added sugar or red meat. Your
 foods are kept in this browser only.
 
@@ -109,7 +111,7 @@ in this browser's `localStorage`.
 **Share links and backups.** "Share link" puts the current day, with its meals and any of your
 own foods it uses, into the link itself (after the `#`, which browsers never send to a server),
 so nothing is uploaded. Opening a link asks before it replaces your day. "Download backup" saves
-your saved days, your logged days and your own foods to a file; "Restore from file" adds them back, on this or
+your saved days and your own foods to a file; "Restore from file" adds them back, on this or
 another device, without replacing anything. Links and files are treated as untrusted input.
 
 ## Targets

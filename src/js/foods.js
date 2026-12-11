@@ -39,7 +39,7 @@ const DIETS = {
   lowcarb:      {label:"Low-carb",      cls:ALLCLS, netCarbMax:100},
   highprotein:  {label:"High-protein",  cls:ALLCLS, proteinPct:25},
   carnivore:    {label:"Carnivore",     cls:["dairy","egg","fish","meat"], no:["grain","addedsugar"]},
-  raw:          {label:"Raw",           cls:ALLCLS, rawOnly:true},
+  raw:          {label:"No cooking",    cls:ALLCLS, rawOnly:true},   // key stays "raw": saved settings use it
 };
 const AVOIDABLE = [["dairy","Dairy"],["egg","Eggs"],["gluten","Gluten"],["peanut","Peanuts"],
   ["treenut","Tree nuts"],["soy","Soy"],["fish","Fish"],["shellfish","Shellfish"],
