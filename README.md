@@ -55,7 +55,8 @@ matters, lists which foods in your day supply it (amount and share), and offers 
 servings you could add, one tap each.
 
 **Auto-solve.** Pick a pattern and a food limit and the solver builds a complete day. The limit is
-a cap for every option (iodized salt is a seasoning and doesn't count). "Keep my current day" keeps
+a cap for every option (iodized salt is a seasoning and doesn't count; a kept day keeps all its
+allowed foods, even past the limit). "Keep my current day" keeps
 only the foods the pattern and exclusions allow, and names the ones it left out. A day is called
 complete only when every target is met, nothing is over a limit and calories are within 5%:
 

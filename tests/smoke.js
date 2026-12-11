@@ -214,6 +214,8 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     document.getElementById("btn-solve5").click();
     const heads = [...document.querySelectorAll("#solveout h3")].map(h => h.textContent);
     ok(heads.length && heads.every(h => +h.match(/(\d+) foods/)[1] <= 3), "five options past the food limit: " + heads);
+    ok(heads.length === 5 || /Only \d+ different day/.test(document.getElementById("solveout").textContent),
+       "fewer than five options without saying so");
     document.getElementById("sv-max").value = "10";
     // your own foods have no NOVA group: the score leaves them out and says how much that is
     const ug = new Array(ORDER.length).fill(0); ug[IDX.kcal] = 900;
@@ -221,6 +223,10 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     const w2 = wholeFood({oats: 100, "c-ug1": 100});
     ok(w2.pct === 100 && w2.ungraded > 50 && /ungraded/.test(wholeFoodSub(w2)) && wholeFood({"c-ug1": 100}).pct === null,
        "ungraded share: " + JSON.stringify(w2));
+    // a day of only your own foods has no whole-food grade: a dash, not "null%"
+    plan = {"c-ug1": 100}; meals = {}; rowOrder = []; renderCoverage();
+    ok(document.getElementById("s-whole").textContent === "—", "whole-food cell: " + document.getElementById("s-whole").textContent);
+    plan = {}; meals = {}; rowOrder = [];
     return fails;
   });
   console.log(`unit checks: ${unit.length ? unit.join('; ') : 'ok'}`);

@@ -221,7 +221,7 @@ function renderCoverage(){
   el("s-kcal").textContent = Math.round(tot[IDX.kcal]);
   el("s-mass").textContent = Math.round(mass) + " g";
   const whole = wholeFood(plan);
-  el("s-whole").textContent = whole === null ? "—" : whole.pct + "%";
+  el("s-whole").textContent = whole && whole.pct !== null ? whole.pct + "%" : "—";
   el("s-whole-sub").textContent = wholeFoodSub(whole);
   el("covhint").textContent = !Object.keys(plan).length ? "Add food to begin"
     : [overs.length ? "over the limit: " + overs.map(r => META[r.n].label).join(", ") : "",

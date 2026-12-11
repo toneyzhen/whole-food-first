@@ -390,7 +390,7 @@ function planCard(p, i, opts){
       <b>${Math.round(e.netcarb)} g</b> &middot; ${Math.round(e.proPct)}% of calories from
       protein &middot; ${Math.round(e.fatPct)}% from fat.</div>
     ${kcalHigh ? `<div class="solvenote" style="padding-top:12px">Calories ${kcalPct}% of your
-      ${targets().kcal} kcal target: with these rules, covering every nutrient takes more energy than that.</div>` : ""}
+      ${targets().kcal} kcal target.</div>` : ""}
     ${e.over.length ? `<div class="solvenote" style="padding-top:12px">Over the limit:
       ${e.over.map(n => META[n] ? META[n].label : n).join(", ")}.</div>` : ""}
     ${e.short.length ? `<div class="solvenote" style="padding-top:12px">Still short:
@@ -435,7 +435,10 @@ document.getElementById("btn-solve5").addEventListener("click", () => {
     if (seen.has(sig)) return;
     seen.add(sig); out.push(p);
   });
-  document.getElementById("solveout").innerHTML = out.map((p,i) => planCard(p,i,o)).join("");
+  document.getElementById("solveout").innerHTML = (out.length < 5
+    ? `<p class="rowhint" style="margin:0 0 12px">Only ${out.length} different day${out.length === 1 ? "" : "s"}
+        fit${out.length === 1 ? "s" : ""} these rules and this food limit.</p>` : "")
+    + out.map((p,i) => planCard(p,i,o)).join("");
 });
 document.getElementById("solveout").addEventListener("click", e => {
   const b = e.target.closest("[data-load]"); if (!b) return;
