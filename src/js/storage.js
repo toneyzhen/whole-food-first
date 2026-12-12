@@ -1,7 +1,8 @@
 /* ---------------- persistence ---------------- */
 function persistLocal(){
   try { localStorage.setItem("completeday", JSON.stringify({plan, meals, rowOrder, addMeal, profile, recent,
-    avoid:[...avoid], sugOff:[...sugOff], grams: inGrams,
+    avoid:[...avoid], sugOff:[...sugOff], grams: inGrams, smeals: savedMeals, pantry,
+    locked: [...locked], lockDay: new Date().toDateString(),
     saved: savedCache.filter(x => x.id.startsWith("local-"))})); } catch (e) {}
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -17,7 +18,10 @@ function restoreLocal(){
       if (s.profile) profile = s.profile;
       if (s.avoid) avoid = new Set(s.avoid);
       if (s.sugOff) sugOff = new Set(s.sugOff);
-      inGrams = s.grams === true; }
+      inGrams = s.grams === true;
+      // eaten meals are today's: a lock from another day is dropped
+      if (s.lockDay === new Date().toDateString() && Array.isArray(s.locked)) locked = new Set(s.locked.filter(i => MEALS[i])); }
+    if (s){ savedMeals = cleanSavedMeals(s.smeals); pantry = cleanPantry(s.pantry); }
     if (s && Array.isArray(s.saved)) savedCache = s.saved;
   } catch (e) {}
   renderSaved(savedCache);
@@ -115,6 +119,7 @@ function renderCustomList(){
 }
 function foodsChanged(){
   SCARCE = scarcityFor(ALLKEYS); fillCats(); renderCustomList();
+  document.getElementById("foodnames").innerHTML = "";   // refilled with the new names when next needed
   if (!document.getElementById("p-browse").hidden) renderBrowse();
 }
 document.getElementById("cfform").addEventListener("submit", e => {
@@ -125,9 +130,10 @@ document.getElementById("cfform").addEventListener("submit", e => {
   const name = cleanText(val("cf-name")), serv = num(val("cf-serv"));
   if (!name) return err("Give the food a name.");
   if (!(serv > 0 && serv <= 1000)) return err("Serving weight must be between 1 and 1000 g (it is printed next to the serving size).");
-  const per = {};
+  const per = {}, blank = [];
   for (const n of ORDER){
     const raw = document.getElementById("cf-n-" + n).value.trim();
+    if (raw === "") blank.push(n);
     const v = raw === "" ? 0 : num(raw);
     if (!(v >= 0)) return err(`${META[n].label} must be a number of zero or more.`);
     per[n] = v;
@@ -138,7 +144,7 @@ document.getElementById("cfform").addEventListener("submit", e => {
   const cls = document.getElementById("cf-cls").value;
   const tags = new Set(cfTags); if (CLS_TAG[cls]) tags.add(CLS_TAG[cls]);
   const f = normCustom({k: "c-" + Date.now().toString(36), name, cls, serv, sl: val("cf-sl"),
-    tags: [...tags].join(" "), n: ORDER.map(n => per[n] * 100 / serv)});
+    tags: [...tags].join(" "), nm: blank, n: ORDER.map(n => per[n] * 100 / serv)});
   if (!f) return err("Couldn't save that food; check the numbers.");
   err("");
   FOODS.push(f); BY[f.k] = f; ALLKEYS.push(f.k);
@@ -209,7 +215,7 @@ document.getElementById("btn-share").addEventListener("click", async () => {
 });
 document.getElementById("btn-backup").addEventListener("click", () => {
   const data = {app: "the-complete-day", v: 1, exported: new Date().toISOString(), plan, meals, order: rowOrder, profile,
-    saved: savedCache.map(({id, count, ...s}) => s), foods: customFoods().map(foodRecord)};
+    saved: savedCache.map(({id, count, ...s}) => s), savedMeals, foods: customFoods().map(foodRecord)};
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type: "application/json"}));
   const a = document.createElement("a");
   a.href = url; a.download = `whole-food-first-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -248,10 +254,16 @@ function restoreBackup(d){
     savedCache.push({id: `local-${Date.now()}-${i}`, name, plan: p, meals: cleanMeals(s.meals), order: cleanOrder(s.order),
       count: Object.keys(p).length});
   });
+  // saved meals: added unless the same name and portions are already here
+  const have = new Set(savedMeals.map(m => m.name + JSON.stringify(m.foods)));
+  const newMeals = cleanSavedMeals(d.savedMeals).filter(m => !have.has(m.name + JSON.stringify(m.foods)));
+  savedMeals = savedMeals.concat(newMeals).slice(-MEALS_MAX); renderSavedMeals(); renderCompare();
+  const nMeals = newMeals.length;
   renderSaved(savedCache); persistLocal();
   const gone = left.size ? ` Left out because they are ultra-processed (NOVA group 4) and no longer in the app: ${
     [...left].join(", ")}.` : "";
-  return (nDays || nFoods ? `Restored ${nDays} saved day${nDays === 1 ? "" : "s"} and ${nFoods} food${nFoods === 1 ? "" : "s"} of your own.`
+  return (nDays || nFoods || nMeals ? `Restored ${nDays} saved day${nDays === 1 ? "" : "s"}, ${nMeals} saved meal${
+      nMeals === 1 ? "" : "s"} and ${nFoods} food${nFoods === 1 ? "" : "s"} of your own.`
       : left.size ? "Nothing restored." : "Nothing new in that file: everything in it is already here.") + gone;
 }
 

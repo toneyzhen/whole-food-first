@@ -14,12 +14,19 @@ No install, no server, no account.
 with calories per meal; drag a food (or use the arrow keys) to move it between meals. The same
 food can appear in more than one meal: pick the meal next to the search box and add it again. A coverage
 panel shows every target as a bar: gaps (under 85%), roughly met (85–99%, marked ≈) and
-upper-limit breaches are highlighted, and its summary line names any limit you are over and
-calories past 105% (it says "Every target met" only when nothing is short, over a limit or far
-over calories). A first visit starts empty; **Try a sample day** loads an example. Clearing the
+upper-limit breaches are highlighted, and its summary line names any limit you are over or
+within 10% of, and calories past 105% (it says "Every target met" only when nothing is short, over
+a limit or far over calories). Above it: targets met, calories with how many are left, the
+whole-food score, and your two biggest gaps. Iodine is known for only about a fifth of the foods,
+and a 0 stands for "not measured"; the panel says how many of your foods that applies to (and
+names them in the nutrient's notes), and does the same for fields you left blank on your own foods. A first visit starts empty; **Try a sample day** loads an example. Clearing the
 day, or opening a saved, solved or shared day in its place, can be undone until your next change.
 **Fix my gaps** suggests single foods for what's short, under the pattern picked in Auto-solve
-(on keto, nothing that would pass the 30 g net-carb cap).
+(on keto, nothing that would pass the 30 g net-carb cap). Each suggestion previews its effect:
+the gaps it closes most (Calcium 76→93%), calories before and after, and any limit it brings
+within 10%. It can also suggest one more serving of a food already in the day, and up to two
+**swaps** (one food for another) that cover more without leaving more targets short; a swap can
+be undone. **Foods I have**: pick foods from the list and suggestions and swaps use only those.
 A **whole-food score** gives the share of the day's calories from NOVA group 1 and 2 foods, and
 names how much of it is added fat (oil, butter, lard) and how much sugar or honey (both group 2,
 so they count as whole food, but they are not what the score is meant to reward). Your own foods
@@ -27,6 +34,16 @@ have no NOVA group: they are left out of the score, and their share of calories 
 
 **Recent foods.** Your six most recently added foods sit in one line under the search box, one
 tap each to add a serving again (they're kept in this browser).
+
+**Saved meals.** **Save** on a meal's header keeps it with its portions (your usual breakfast,
+leftovers); it then sits under the search box, one tap to add it to the meal picked there.
+**Compare meals** puts a saved meal in place of one of today's meals and shows what the whole day
+would come to (targets met, calories, what's still short or over), side by side with what's there
+now or another saved meal; **Use** swaps it in, and Undo takes it back.
+
+**Eaten meals.** **Eaten** on a meal's header locks it for today: Auto-solve keeps that meal's
+foods at their exact amounts, plans the other meals around what they leave of each target and
+limit, and puts no new food in a locked meal. Locks clear the next day.
 
 **On a phone.** Drag the handle with a finger to reorder or move foods between meals; the buttons
 and fields are finger-sized on touch screens, and typing a serving doesn't zoom the page. The
@@ -118,7 +135,7 @@ in this browser's `localStorage`.
 **Share links and backups.** "Share link" puts the current day, with its meals and any of your
 own foods it uses, into the link itself (after the `#`, which browsers never send to a server),
 so nothing is uploaded. Opening a link asks before it replaces your day. "Download backup" saves
-your saved days and your own foods to a file; "Restore from file" adds them back, on this or
+your saved days, saved meals and your own foods to a file; "Restore from file" adds them back, on this or
 another device, without replacing anything. Links and files are treated as untrusted input.
 
 ## Targets

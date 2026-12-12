@@ -6,7 +6,7 @@ function deficits(p, tg){
   return out;
 }
 const UNCOMMON_WEIGHT = 0.5;   // foods.json `common: 0`; tuned on the 288-day sweep
-function suggest(p, poolKeys, sc, ul, tg){
+function suggest(p, poolKeys, sc, ul, tg, more){
   sc = sc || SCARCE;
   tg = tg || targets(); ul = ul || limits();
   const def = deficits(p, tg), tot = totals(p);
@@ -14,7 +14,8 @@ function suggest(p, poolKeys, sc, ul, tg){
   if (!names.length) return [];
   const load = ulLoad(p, ul);
   return (poolKeys || FOODS.map(f => f.k))
-    .filter(k => !p[k] && !sugOff.has(groupOf(k))).map(k => {
+    // more: a food already in the day can be suggested again (one more serving, within its cap)
+    .filter(k => (more ? !p[k] || p[k] + BY[k].serv <= capOf(k) : !p[k]) && !sugOff.has(groupOf(k))).map(k => {
     const f = BY[k], g = f.serv / 100;
     let score = 0; const fixes = [];
     names.forEach(n => {
@@ -42,7 +43,7 @@ function suggest(p, poolKeys, sc, ul, tg){
     if (f.common === 0) score *= UNCOMMON_WEIGHT;
     // disqualify anything that would push a limit over (one the day is already over is ranked above)
     for (const n in ul) if (load[n] <= ul[n] && load[n] + ulAmount(f, n, f.serv) > ul[n]) score = -1;
-    return {k, score, fixes: fixes.slice(0, 4), kcal: Math.round(f.n[IDX.kcal] * g)};
+    return {k, score, more: !!p[k], fixes: fixes.slice(0, 4), kcal: Math.round(f.n[IDX.kcal] * g)};
   }).filter(s => s.score > 0).sort((a, b) => b.score - a.score).slice(0, 10);
 }
 document.getElementById("sugchips").innerHTML = GROUPS.map(g =>
@@ -54,25 +55,74 @@ document.getElementById("sugchips").addEventListener("click", e => {
   c.setAttribute("aria-pressed", String(sugOff.has(g)));
   persistLocal(); renderSuggestions();
 });
+// "Foods I have": when the list has any, suggestions and swaps come only from it
+let pantry = [];
+const cleanPantry = list => (Array.isArray(list) ? [...new Set(list.filter(k => typeof k === "string").map(renamed))] : [])
+  .filter(k => Object.prototype.hasOwnProperty.call(BY, k)).slice(0, 60);
+// share of the counted targets covered, each capped at 100%: what a swap is judged by
+const coverage = (p, tg) => { const t = totals(p);
+  return COUNTED.reduce((a, n) => a + (tg[n] ? Math.min(1, t[IDX[n]] / tg[n]) : 0), 0); };
+// What adding g grams of k does: the gaps it closes most, calories, and any limit it brings near
+function previewOf(k, g, tg, ul){
+  const q = Object.assign({}, plan); q[k] = (q[k] || 0) + g;
+  const before = totals(plan), after = totals(q), la = ulLoad(q, ul);
+  const pc = (t, n) => Math.min(999, Math.round(100 * t[IDX[n]] / tg[n]));
+  const gains = COUNTED.filter(n => tg[n] && before[IDX[n]] < tg[n] * 0.995 && after[IDX[n]] > before[IDX[n]])
+    .sort((a, b) => (after[IDX[b]] - before[IDX[b]]) / tg[b] - (after[IDX[a]] - before[IDX[a]]) / tg[a]).slice(0, 3)
+    .map(n => `${META[n].label} ${pc(before, n)}→${pc(after, n)}%`);
+  const near = Object.keys(ul).filter(n => la[n] > 0.9 * ul[n])
+    .map(n => `${META[n] ? META[n].label : "net carbs"} at ${Math.round(100 * la[n] / ul[n])}% of its limit`);
+  return `<span class="sugwhy">${gains.join(" · ") || "Closes no gap by much"}</span>
+    <span class="sugwhy">Calories ${Math.round(before[IDX.kcal])} → ${Math.round(after[IDX.kcal])} of ${Math.round(tg.kcal)}${
+      near.length ? " · " + near.join(", ") : ""}</span>`;
+}
+// Swapping one food (not from an eaten meal) for the best replacement, kept when it covers clearly
+// more and leaves no more targets short (more coverage alone once offered lentils -> walnuts, 18 -> 16 met)
+const shortCount = (p, tg) => Object.keys(deficits(p, tg)).length;
+function swapIdeas(ks, tg, ul){
+  const now = coverage(plan, tg), short = shortCount(plan, tg), m = fillMeals(plan, meals), out = [];
+  for (const k of Object.keys(plan)){
+    if (SEASONING.has(k) || [...locked].some(i => m[k] && m[k][i] > 0)) continue;
+    const q = Object.assign({}, plan); delete q[k];
+    const s = suggest(q, ks.filter(x => x !== k), null, ul, tg)[0];
+    if (!s) continue;
+    q[s.k] = BY[s.k].serv;
+    const gain = coverage(q, tg) - now;
+    if (gain > 0.25 && shortCount(q, tg) <= short) out.push({from: k, to: s.k, gain, q});
+  }
+  return out.sort((a, b) => b.gain - a.gain).slice(0, 2);
+}
 function renderSuggestions(){
   const card = document.getElementById("sugcard");
   // the pattern picked in Auto-solve applies here too: keto's carb cap, high-protein's protein target
   const diet = document.getElementById("sv-diet").value, tg = dietTargets(diet);
   const ul = Object.assign({}, limits(), dietCaps(diet)), load = ulLoad(plan, ul);
-  const list = suggest(plan, pool(diet, "balanced", avoid), null, ul, tg);
+  const ks = pool(diet, "balanced", avoid).filter(k => !pantry.length || pantry.includes(k));
+  const list = suggest(plan, ks, null, ul, tg, true), swaps = swapIdeas(ks, tg, ul);
+  const names = document.getElementById("foodnames");
+  if (!names.children.length) names.innerHTML = FOODS.map(f => `<option value="${esc(f.name)}">`).join("");
+  document.getElementById("pantrychips").innerHTML = pantry.map(k => `<button class="chip" data-unpantry="${k}"
+    aria-label="Remove ${esc(BY[k].name)} from foods I have">${esc(BY[k].name)} &times;</button>`).join("");
   const over = Object.keys(ul).filter(n => load[n] > ul[n]).map(n => META[n] ? META[n].label : "Net carbs");
   card.hidden = false;
   document.getElementById("suglist").innerHTML = (over.length
     ? `<p class="rowhint" style="margin-bottom:12px">Your day is over the upper limit for ${over.join(", ")}.
         These suggestions add as little of it as possible.</p>` : "") + (list.length
     ? list.map(s => `<div class="sug">
-        <span><span class="sugname">${BY[s.k].name}</span>
+        <span><span class="sugname">${s.more ? "One more serving of " : ""}${BY[s.k].name}</span>
           <span class="sugwhy">1 &times; ${BY[s.k].sl} &middot; ${s.kcal} kcal</span>
-          <span class="tagrow">${s.fixes.map(x => `<span class="tg">${x}</span>`).join("")}</span></span>
+          ${previewOf(s.k, BY[s.k].serv, tg, ul)}</span>
         <button class="btn ghost" data-add="${s.k}">Add</button></div>`).join("")
+      + (swaps.length ? `<p class="sughead">Or swap one food</p>` + swaps.map(w => `<div class="sug">
+        <span><span class="sugname">${BY[w.from].name} &rarr; ${BY[w.to].name}</span>
+          <span class="sugwhy">1 &times; ${BY[w.to].sl} instead &middot; targets met ${
+            TARGETS - evaluate(plan, diet).short.length} &rarr; ${TARGETS - evaluate(w.q, diet).short.length}</span>
+          <span class="sugwhy">Calories ${Math.round(totals(plan)[IDX.kcal])} → ${Math.round(totals(w.q)[IDX.kcal])} of ${
+            Math.round(tg.kcal)}</span></span>
+        <button class="btn ghost" data-swap="${w.from}|${w.to}">Swap</button></div>`).join("") : "")
     : (Object.keys(deficits(plan, tg)).length
         ? `<p class="empty">No food left to suggest &mdash; everything that would help is
-             switched off above, or excluded by your diet rules.</p>`
+             switched off above, excluded by your diet rules${pantry.length ? ", or not on your list" : ""}.</p>`
         : `<p class="empty">Nothing left to fix &mdash; every target is met.</p>`));
 }
 document.getElementById("btn-suggest").addEventListener("click", () => {
@@ -80,9 +130,29 @@ document.getElementById("btn-suggest").addEventListener("click", () => {
   document.getElementById("sugcard").scrollIntoView({behavior:"smooth", block:"nearest"});
 });
 document.getElementById("suglist").addEventListener("click", e => {
-  const b = e.target.closest("[data-add]"); if (!b) return;
+  const b = e.target.closest("[data-add]"), w = e.target.closest("[data-swap]");
+  if (w){
+    // the new food takes the old one's (first) meal; Undo brings the old one back
+    const [from, to] = w.dataset.swap.split("|"), m = JSON.parse(JSON.stringify(fillMeals(plan, meals)));
+    const p = Object.assign({}, plan), mi = Object.keys(m[from] || {0: 1})[0];
+    delete p[from]; delete m[from];
+    p[to] = (p[to] || 0) + BY[to].serv; m[to] = m[to] || {}; m[to][mi] = (m[to][mi] || 0) + BY[to].serv;
+    replaceDay(p, m, rowOrder.slice(), `Swapped ${BY[from].name} for ${BY[to].name}`, true);
+    return renderSuggestions();
+  }
+  if (!b) return;
   addFood(b.dataset.add);
   renderSuggestions();
+});
+document.getElementById("pantryadd").addEventListener("change", e => {
+  const v = e.target.value.trim().toLowerCase(), f = FOODS.find(x => x.name.toLowerCase() === v);
+  if (!f) return;   // only a name picked from the list
+  if (!pantry.includes(f.k)) pantry = pantry.concat([f.k]).slice(-60);
+  e.target.value = ""; persistLocal(); renderSuggestions();
+});
+document.getElementById("pantrychips").addEventListener("click", e => {
+  const c = e.target.closest("[data-unpantry]"); if (!c) return;
+  pantry = pantry.filter(k => k !== c.dataset.unpantry); persistLocal(); renderSuggestions();
 });
 
 /* ---------------- solver ---------------- */
@@ -111,9 +181,15 @@ function dietTargets(diet){
 function capOf(k){ return BY[k].serv * (MAXSERV[k] || CAT_MAXSERV[BY[k].cat] || DEFAULT_MAXSERV); }
 
 function solveDay(opts){
-  const {diet, maxFoods, style, seed} = opts;
+  const {diet, style, seed} = opts, base = opts.base || {};
   const ks = pool(diet, style, opts.avoid), tg = dietTargets(diet),
         ul = Object.assign({}, limits(), dietCaps(diet));
+  // eaten meals (base) are fixed: plan the rest against what they leave of each target, limit and
+  // the food limit, then add them back unchanged
+  const bt = totals(base), bl = ulLoad(base, ul);
+  for (const n in tg) if (IDX[n] !== undefined) tg[n] = Math.max(0, tg[n] - bt[IDX[n]]);
+  for (const n in ul) ul[n] -= bl[n];
+  const maxFoods = Math.max(1, opts.maxFoods - countFoods(base));
   const sc = scarcityFor(ks);
   // a kept day keeps only foods these rules allow (vegan drops the milk); planCard names the rest.
   // The bias's narrower pool ("ordinary") limits new picks only.
@@ -144,6 +220,7 @@ function solveDay(opts){
   swapLeaner(p, tg, ul, ks, sc, diet, new Set(Object.keys(seed || {})));
   topUp(p, tg, ul, ks, maxFoods, diet);
   roundPortions(p, ul);
+  for (const k in base) p[k] = (p[k] || 0) + base[k];
   return p;
 }
 
@@ -357,8 +434,25 @@ function evaluate(p, diet){
     fatPct: tot[IDX.kcal] ? 900 * tot[IDX.fat] / tot[IDX.kcal] : 0,
     proPct: tot[IDX.kcal] ? 400 * tot[IDX.protein] / tot[IDX.kcal] : 0};
 }
+// A solved day's meals: eaten (locked) meals exactly as they are; everything else (with a kept day's
+// own meal choices) placed in the open meals.
+function solvedMeals(p, keep){
+  const cur = fillMeals(plan, meals), out = {}, rest = {}, restM = {};
+  for (const k in p){
+    let g = p[k];
+    for (const i of locked) if (cur[k] && cur[k][i] > 0){ (out[k] = out[k] || {})[i] = cur[k][i]; g -= cur[k][i]; }
+    if (g < 0.5) continue;
+    rest[k] = g;
+    const own = {}; if (keep && cur[k]) for (const i in cur[k]) if (!locked.has(+i)) own[i] = cur[k][i];
+    if (Object.keys(own).length) restM[k] = own;
+  }
+  const r = fillMeals(rest, restM);
+  for (const k in r) for (const i in r[k]) (out[k] = out[k] || {})[i] = (out[k][i] || 0) + r[k][i];
+  return out;
+}
 function planCard(p, opts){
-  const e = evaluate(p, opts && opts.diet), keys = Object.keys(p), m = fillMeals(p, opts && opts.seed ? meals : {});
+  const built = opts && (opts.seed || opts.base);
+  const e = evaluate(p, opts && opts.diet), keys = Object.keys(p), m = built ? solvedMeals(p, !!opts.seed) : fillMeals(p, {});
   const kcalPct = Math.round(100 * e.kcal / targets().kcal), kcalHigh = kcalPct > 105;
   const ok = !e.short.length && !e.over.length && !kcalHigh;
   const dropped = opts && opts.seed ? Object.keys(opts.seed).filter(k => BY[k] && !(k in p)) : [];
@@ -407,7 +501,7 @@ function planCard(p, opts){
           ? "" : " Try raising the food limit."}</div>` : ""}
     ${flags.length ? `<div class="solvenote" style="padding-top:4px">Runs high:
       ${flags.join(", ")}.</div>` : ""}
-    <div class="btnrow"><button class="btn" data-load='${JSON.stringify(p)}' data-kept="${opts && opts.seed ? 1 : ""}">Open in builder</button></div>
+    <div class="btnrow"><button class="btn" data-load='${JSON.stringify(p)}' data-kept="${built ? 1 : ""}" data-keep="${opts && opts.seed ? 1 : ""}">Open in builder</button></div>
   </div>`;
 }
 // The day a "keep my current day" result was built on: opening that result after the day changed
@@ -415,11 +509,18 @@ function planCard(p, opts){
 let keptFrom = null;
 function readSolveOpts(){
   const keep = document.getElementById("sv-keep").value === "yes";
-  keptFrom = keep ? JSON.stringify(plan) : null;
+  // eaten meals go in as a fixed base; with "keep", the rest of the day is the seed
+  const cur = fillMeals(plan, meals), base = {}, rest = {};
+  for (const k in plan){
+    let b = 0; for (const i of locked) b += (cur[k] && cur[k][i]) || 0;
+    if (b > 0) base[k] = b;
+    if (plan[k] - b >= 0.5) rest[k] = plan[k] - b;
+  }
+  keptFrom = keep || locked.size ? JSON.stringify(plan) + [...locked] : null;
   return {diet: document.getElementById("sv-diet").value,
     maxFoods: +document.getElementById("sv-max").value,
     style: document.getElementById("sv-style").value,
-    seed: keep ? Object.assign({}, plan) : null,
+    seed: keep ? rest : null, base: locked.size ? base : null,
     avoid: new Set(avoid)};
 }
 // A result solved under other rules must not be opened as if it followed these (vegan, then a
@@ -460,14 +561,14 @@ document.getElementById("solveout").addEventListener("click", e => {
   const b = e.target.closest("[data-load]"); if (!b) return;
   // built on the current day: keep its meals (fillMeals rescales them and places the new foods)
   const kept = !!b.dataset.kept;
-  if (kept && JSON.stringify(plan) !== keptFrom){
+  if (kept && JSON.stringify(plan) + [...locked] !== keptFrom){
     document.getElementById("solveout").innerHTML = `<p class="rowhint" style="margin:0 0 12px">Your day
       changed since these were solved, so they were cleared. Solve again to build on it.</p>`;
     return;
   }
   noteRemoved({});
-  replaceDay(knownOnly(JSON.parse(b.dataset.load)), kept ? JSON.parse(JSON.stringify(meals)) : {},
-    kept ? rowOrder.slice() : [], "Opened the solved day");
+  const p = knownOnly(JSON.parse(b.dataset.load));
+  replaceDay(p, kept ? solvedMeals(p, !!b.dataset.keep) : {}, kept ? rowOrder.slice() : [], "Opened the solved day", kept);
   showTab("build");
   window.scrollTo({top: 0, behavior: "smooth"});
 });

@@ -50,9 +50,11 @@ function fillMeals(p, m){
   const room = i => goal[i] - kc[i];
   const rest = Object.keys(p).filter(k => !(k in out))
     .sort((a, b) => isMain(b) - isMain(a) || kcalOf(b, p[b]) - kcalOf(a, p[a]));
+  // a meal marked eaten is closed: a guessed food goes to the next open meal
+  const open = i => !locked.has(i) ? i : [1, 2, 0, 3].find(x => !locked.has(x)) ?? i;
   for (const k of rest){
     if (isMain(k)){   // one main each for lunch and dinner, then by calories
-      put(k, mains[1] !== mains[2] ? (mains[1] < mains[2] ? 1 : 2) : room(1) >= room(2) ? 1 : 2, p[k]);
+      put(k, open(mains[1] !== mains[2] ? (mains[1] < mains[2] ? 1 : 2) : room(1) >= room(2) ? 1 : 2), p[k]);
       continue;
     }
     const g0 = guessMeal(k);
@@ -68,7 +70,7 @@ function fillMeals(p, m){
       const i = used !== null ? opts.find(x => x !== used)
               : g0 !== null ? (room(opts[0]) > -0.3 * goal[opts[0]] ? opts[0] : opts[1])
               : room(1) >= room(2) ? 1 : 2;
-      put(k, i, g); used = i;
+      const j = open(i); put(k, j, g); used = j;
     }
   }
   // keep the plan's own order for display: rebuild out in p's key order
@@ -119,8 +121,11 @@ function applyTokens(t){
 const cleanOrder = o => Array.isArray(o)
   ? [...new Set(o.filter(x => typeof x === "string" && /^[A-Za-z0-9_-]{1,40}@[0-3]$/.test(x)).slice(0, 400)
       .map(x => { const [k, i] = x.split("@"); return renamed(k) + "@" + i; }))] : [];
-function mealHeader(i, kcal, empty){
-  return `<div class="mealhd" data-meal="${i}"><span>${MEALS[i]}</span>
+function mealHeader(i, kcal, empty, tools){
+  const t = !tools ? "" : `<span class="mtools">${empty ? "" : `<button class="mini" data-savemeal="${i}"
+      title="Save this meal with its portions, to add again in one tap">Save</button>`}<button class="mini"
+      data-lock="${i}" aria-pressed="${locked.has(i)}" title="Already eaten: Auto-solve keeps it exactly">Eaten</button></span>`;
+  return `<div class="mealhd${tools && locked.has(i) ? " eaten" : ""}" data-meal="${i}"><span>${MEALS[i]}${t}</span>
     <span class="mk">${empty ? "" : Math.round(kcal) + " kcal"}</span></div>`
     + (empty ? `<div class="mealempty">Nothing yet</div>` : "");
 }
@@ -135,7 +140,7 @@ function renderPlan(){
   } else {
     box.innerHTML = MEALS.map((_, i) => {
       const mk = mealRows(i);
-      return mealHeader(i, mk.reduce((a, k) => a + kcalOf(k, meals[k][i]), 0), !mk.length) + mk.map(k => {
+      return mealHeader(i, mk.reduce((a, k) => a + kcalOf(k, meals[k][i]), 0), !mk.length, true) + mk.map(k => {
       const f = BY[k], g = meals[k][i];
       // grams: one decimal under 10 g (salt and spices come in 0.5 g steps); servings: up to 2 decimals
       const amt = inGrams ? (g < 10 ? +g.toFixed(1) : Math.round(g)) : +(g / f.serv).toFixed(2);
@@ -168,6 +173,8 @@ function renderPlan(){
   if (undoDay) document.getElementById("undotext").textContent = undoDay.what + ".";
   renderCoverage();
   renderRecent();
+  renderSavedMeals();
+  renderCompare();
   persistLocal();
 }
 
@@ -244,15 +251,93 @@ document.getElementById("btn-grams").addEventListener("click", () => { inGrams =
 // Clearing or replacing the day (a saved day, a solved day, a shared link) can be undone until the
 // next change: replaceDay keeps the day it replaced, and any other renderPlan forgets it.
 let undoDay = null, replacing = false;
-function replaceDay(p, m, order, what){
-  undoDay = {plan, meals, rowOrder, what};
+// keepLocks: the new day still holds the eaten meals (a solved day built around them)
+function replaceDay(p, m, order, what, keepLocks){
+  undoDay = {plan, meals, rowOrder, locked: new Set(locked), what};
   plan = p; meals = m; rowOrder = order;
+  if (!keepLocks) locked = new Set();
   replacing = true; renderPlan(); replacing = false;
 }
 document.getElementById("btn-undo").addEventListener("click", () => {
   const d = undoDay; if (!d) return;
-  plan = d.plan; meals = d.meals; rowOrder = d.rowOrder;
+  plan = d.plan; meals = d.meals; rowOrder = d.rowOrder; locked = d.locked;
   noteRemoved({}); renderPlan();
+});
+// Meals marked eaten: Auto-solve keeps them exactly and plans only the open meals. They hold for
+// the day they were set (stored with lockDay).
+let locked = new Set();
+// Saved meals: a usual breakfast with your own portions, added again in one tap.
+let savedMeals = [];
+const MEALS_MAX = 30;
+const cleanSavedMeals = list => (Array.isArray(list) ? list : []).slice(0, MEALS_MAX)
+  .map(x => x && typeof x === "object" ? {name: cleanText(x.name) || "Meal", foods: knownOnly(x.foods)} : null)
+  .filter(x => x && Object.keys(x.foods).length);
+function saveMeal(i){
+  const foods = {};
+  mealRows(i).forEach(k => { foods[k] = Math.round(meals[k][i] * 10) / 10; });
+  if (!Object.keys(foods).length) return;
+  const name = cleanText(prompt("Name this meal (it is saved with these portions)", MEALS[i]));
+  if (!name) return;
+  savedMeals = savedMeals.filter(x => x.name !== name).concat([{name, foods}]).slice(-MEALS_MAX);
+  renderSavedMeals(); renderCompare(); persistLocal();
+}
+function renderSavedMeals(){
+  const box = document.getElementById("mealsrow");
+  box.hidden = !savedMeals.length;
+  box.innerHTML = `<span class="k">Meals</span>` + savedMeals.map((m, j) => `<button data-usemeal="${j}"
+      title="Add ${esc(m.name)} to the meal picked above">${esc(m.name)}</button><button class="x" data-dropmeal="${j}"
+      aria-label="Delete saved meal ${esc(m.name)}">&times;</button>`).join("");
+}
+document.getElementById("mealsrow").addEventListener("click", e => {
+  const u = e.target.closest("[data-usemeal]"), d = e.target.closest("[data-dropmeal]");
+  if (u){
+    const m = savedMeals[+u.dataset.usemeal]; if (!m) return;
+    for (const k in m.foods){ meals = fillMeals(plan, meals);
+      setPortion(k, addMeal, ((meals[k] && meals[k][addMeal]) || 0) + m.foods[k]); }
+    renderPlan();
+  } else if (d){ savedMeals.splice(+d.dataset.dropmeal, 1); renderSavedMeals(); renderCompare(); persistLocal(); }
+});
+// Compare two versions of one meal against the rest of today: what's in it now, or a saved meal.
+function withMeal(slot, foods){
+  const m = JSON.parse(JSON.stringify(fillMeals(plan, meals))), p = Object.assign({}, plan);
+  for (const k in m) if (m[k][slot]){
+    p[k] -= m[k][slot]; delete m[k][slot];
+    if (p[k] < 0.5){ delete p[k]; delete m[k]; }
+  }
+  for (const k in foods){ p[k] = (p[k] || 0) + foods[k]; m[k] = m[k] || {}; m[k][slot] = (m[k][slot] || 0) + foods[k]; }
+  return {p, m};
+}
+function renderCompare(){
+  const card = document.getElementById("cmpcard");
+  card.hidden = !savedMeals.length;
+  if (card.hidden) return;
+  const fill = (id, html) => { const s = document.getElementById(id), was = s.value; s.innerHTML = html;
+    if ([...s.options].some(o => o.value === was)) s.value = was; return s; };
+  const slot = +fill("cmp-slot", MEALS.map((m, i) => `<option value="${i}">${m}</option>`).join("")).value;
+  const opts = `<option value="now">What's in it now</option>`
+    + savedMeals.map((m, j) => `<option value="${j}">${esc(m.name)}</option>`).join("");
+  const aS = fill("cmp-a", opts), bS = fill("cmp-b", opts);
+  if (aS.value === bS.value) bS.value = aS.value === "now" ? "0" : "now";   // two different options
+  const a = aS.value, b = bS.value;
+  const foodsOf = v => v === "now" ? Object.fromEntries(mealRows(slot).map(k => [k, meals[k][slot]])) : savedMeals[+v].foods;
+  const cols = [a, b].map(v => { const e = evaluate(withMeal(slot, foodsOf(v)).p); return {v, e}; });
+  const row = (label, f) => `<tr><td>${label}</td>${cols.map(c => `<td>${f(c.e)}</td>`).join("")}</tr>`;
+  const names = list => list.length ? list.map(n => META[n] ? META[n].label : n).join(", ") : "&mdash;";
+  document.getElementById("cmpout").innerHTML = `<div class="tblwrap"><table class="cmp"><thead><tr><th></th>
+    <th>A</th><th>B</th></tr></thead><tbody>
+    ${row("Targets met", e => `${TARGETS - e.short.length}/${TARGETS}`)}
+    ${row("Calories", e => `${e.kcal} of ${targets().kcal}`)}
+    ${row("Still short", e => names(e.short))}
+    ${row("Over a limit", e => names(e.over))}
+    <tr><td></td>${cols.map((c, j) => `<td>${c.v === "now" ? "" : `<button class="btn ghost" data-cmpuse="${c.v}">Use ${
+      j ? "B" : "A"}</button>`}</td>`).join("")}</tr></tbody></table></div>`;
+}
+["cmp-slot", "cmp-a", "cmp-b"].forEach(id => document.getElementById(id).addEventListener("change", renderCompare));
+document.getElementById("cmpout").addEventListener("click", e => {
+  const b = e.target.closest("[data-cmpuse]"); if (!b) return;
+  const slot = +document.getElementById("cmp-slot").value, m = savedMeals[+b.dataset.cmpuse]; if (!m) return;
+  const r = withMeal(slot, m.foods);
+  replaceDay(r.p, r.m, rowOrder.slice(), `Put ${m.name} in ${MEALS[slot].toLowerCase()}`, true);
 });
 const SAMPLE_DAY = {oats: 60, milk: 240, egg: 100, spinach: 150, salmon: 113, sweetpot: 200, almond: 28, lentil: 150};
 const cleanRecent = r => Array.isArray(r)
@@ -299,6 +384,15 @@ results.addEventListener("click", e => {
 // Each row is one meal's portion of a food; its .prow carries data-k (food) and data-m (meal).
 const rowOf = el => { const r = el.closest(".prow"); return r && {k: r.dataset.k, m: +r.dataset.m}; };
 document.getElementById("planlist").addEventListener("click", e => {
+  const lk = e.target.closest("[data-lock]"), sm = e.target.closest("[data-savemeal]");
+  if (lk){
+    const i = +lk.dataset.lock;
+    if (locked.has(i)) locked.delete(i); else locked.add(i);
+    renderPlan(); rulesChanged();
+    const again = planBox.querySelector(`[data-lock="${i}"]`); if (again) again.focus();
+    return;
+  }
+  if (sm) return saveMeal(+sm.dataset.savemeal);
   const s = e.target.closest("[data-step]"), d = e.target.closest("[data-del]");
   const r = (s || d) && rowOf(s || d); if (!r) return;
   const now = meals[r.k][r.m] || 0;

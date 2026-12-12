@@ -152,7 +152,7 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     const rm = restoreBackup({app: "the-complete-day",
       saved: [{name: "Mine", plan: {oats: 40}}, {name: "New", plan: {salmon: 113}}]});
     ok(savedCache.map(s => s.name).join() === "Mine,New" && savedCache[0].id === "local-1"
-       && /1 saved day and 0 foods/.test(rm), "restore: " + rm);
+       && /1 saved day, 0 saved meals and 0 foods/.test(rm), "restore: " + rm);
     ok(/isn't a backup/.test(restoreBackup({app: "other"})), "restore accepts another app's file");
     savedCache = sc0;
     // search: every word must match, and the plain cooked everyday food ranks first
@@ -210,6 +210,68 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     const seed = {oliveoil: 10, butter: 10, walnut: 200, peanut: 200, milk: 244};
     const p = solveDay({diet: "anything", maxFoods: 14, style: "balanced", seed, avoid: new Set()});
     ok(Object.keys(seed).every(s => p[s] > 0), "kept foods removed by the solver");
+    // ---- a food with no iodine measurement is named, not silently counted as 0 (zeroIodine foods were
+    // measured at 0); blank label fields on your own food are remembered
+    const noI = FOODS.find(f => !f.custom && !f.n[IDX.I] && !ZERO_I.has(f.k)), zI = FOODS.find(f => ZERO_I.has(f.k));
+    plan = {[noI.k]: noI.serv, [zI.k]: zI.serv}; meals = {}; rowOrder = []; renderPlan();
+    const iRow = [...document.querySelectorAll("#coverage .nrow")].find(r => r.querySelector('[data-note="I"]'));
+    ok(/· 1 not measured/.test(iRow.textContent), "iodine row: " + iRow.textContent.replace(/\s+/g, " ").slice(0, 80));
+    ok(normCustom({k: "c-nm1", cls: "plant", serv: 10, nm: ["I", "bogus"], n: zeros()}).nm.join() === "I", "custom blanks");
+    // ---- headline: calories left and the biggest gaps; a limit within 10% is named
+    ok(/left/.test(document.getElementById("s-kcal-sub").textContent)
+       && document.getElementById("s-gaps").textContent.length > 2, "headline cells");
+    plan = {iodizedsalt: 0.92 * limits().Na / BY.iodizedsalt.n[IDX.Na] * 100}; meals = {}; rowOrder = []; renderPlan();
+    ok(/^Near the limit: Sodium/.test(document.getElementById("covhint").textContent),
+       "near-limit hint: " + document.getElementById("covhint").textContent);
+    // ---- Fix my gaps: every suggestion previews its effect; "foods I have" narrows the list
+    plan = Object.assign({}, SAMPLE_DAY); meals = {}; rowOrder = []; renderPlan();
+    document.getElementById("sv-diet").value = "anything"; pantry = []; renderSuggestions();
+    const sugs = [...document.querySelectorAll("#suglist .sug")];
+    ok(sugs.length && sugs.every(x => /Calories \d+ → \d+ of \d+/.test(x.textContent)), "suggestion preview");
+    pantry = ["egg", "lentil", "spinach", "chia"]; renderSuggestions();
+    const pk = [...document.querySelectorAll("#suglist [data-add]")].map(x => x.dataset.add);
+    ok(pk.length && pk.every(k => pantry.includes(k)), "suggestion outside foods I have: " + pk);
+    pantry = [];
+    const tgA = dietTargets("anything"), sw = swapIdeas(pool("anything", "balanced", new Set()), tgA, limits());
+    ok(sw.every(w => coverage(w.q, tgA) > coverage(plan, tgA) && shortCount(w.q, tgA) <= shortCount(plan, tgA)),
+       "a swap that covers less or leaves more targets short");
+    if (sw.length){   // apply the best swap, then undo it
+      renderSuggestions(); const sb = document.querySelector("#suglist [data-swap]"), [sf, st] = sb.dataset.swap.split("|");
+      sb.click();
+      ok(!(sf in plan) && plan[st] > 0, "swap not applied");
+      document.getElementById("btn-undo").click();
+      ok(sf in plan, "undo after a swap");
+    }
+    document.getElementById("sugcard").hidden = true;
+    // ---- saved meals keep their portions and go into the meal picked next to search
+    plan = {oats: 60, milk: 240}; meals = {oats: {0: 60}, milk: {0: 240}}; rowOrder = []; renderPlan();
+    const realPrompt = window.prompt; window.prompt = () => "Usual breakfast";
+    document.querySelector('[data-savemeal="0"]').click(); window.prompt = realPrompt;
+    ok(savedMeals.length === 1 && savedMeals[0].foods.oats === 60 && savedMeals[0].foods.milk === 240,
+       "saved meal: " + JSON.stringify(savedMeals));
+    plan = {}; meals = {}; rowOrder = []; addMeal = 1; renderPlan();
+    document.querySelector('#mealsrow [data-usemeal="0"]').click();
+    ok(plan.oats === 60 && meals.oats[1] === 60 && plan.milk === 240, "adding a saved meal: " + JSON.stringify(meals));
+    addMeal = 0;
+    // ---- compare: the saved meal in place of lunch; Use puts it there, Undo takes it back
+    plan = {salmon: 113, brownrice: 195}; meals = {salmon: {1: 113}, brownrice: {1: 195}}; rowOrder = []; renderPlan();
+    document.getElementById("cmp-slot").value = "1"; renderCompare();
+    const use = document.querySelector('#cmpout [data-cmpuse="0"]');
+    ok(!document.getElementById("cmpcard").hidden && use, "compare card");
+    use.click();
+    ok(plan.oats === 60 && meals.oats[1] === 60 && !plan.salmon, "compare Use: " + JSON.stringify(plan));
+    document.getElementById("btn-undo").click();
+    ok(plan.salmon === 113 && !plan.oats, "undo after compare");
+    // ---- eaten meals: Auto-solve keeps breakfast exactly and plans the rest around it
+    plan = {oats: 60, milk: 240}; meals = {oats: {0: 60}, milk: {0: 240}}; rowOrder = []; locked = new Set(); renderPlan();
+    document.querySelector('[data-lock="0"]').click();
+    document.getElementById("sv-keep").value = "no"; document.getElementById("sv-max").value = "10";
+    document.getElementById("btn-solve").click();
+    document.querySelector("#solveout [data-load]").click();
+    const bf = Object.keys(meals).filter(k => meals[k][0] > 0).sort();
+    ok(locked.has(0) && bf.join() === "milk,oats" && meals.oats[0] === 60 && meals.milk[0] === 240 && Object.keys(plan).length > 4,
+       "eaten breakfast changed: " + JSON.stringify(bf.map(k => [k, meals[k][0]])));
+    locked = new Set(); savedMeals = []; plan = {}; meals = {}; rowOrder = []; renderPlan();
     // a kept day follows the rules picked: vegan without dairy drops your milk, eggs and salmon, and
     // the card names them (they used to ride through, and the day was called complete)
     const vs = {diet: "vegan", maxFoods: 10, style: "balanced", avoid: new Set(["dairy"]),

@@ -64,7 +64,8 @@ function normCustom(f){
   const okTags = new Set(AVOIDABLE.map(([t]) => t));
   const tags = String(f.tags || "").split(" ").filter(t => okTags.has(t));
   return {k: f.k, name: cleanText(f.name) || "My food", cat: "My foods", cls: f.cls, serv: +f.serv,
-    sl: cleanText(f.sl) || `${+f.serv} g`, tags: [...new Set(tags)].join(" "), raw: 0, n: f.n, custom: true};
+    sl: cleanText(f.sl) || `${+f.serv} g`, tags: [...new Set(tags)].join(" "), raw: 0, n: f.n, custom: true,
+    nm: Array.isArray(f.nm) ? ORDER.filter(n => f.nm.includes(n)) : []};   // label fields left blank
 }
 function customFoods(){ return FOODS.filter(f => f.custom); }
 function saveCustom(){

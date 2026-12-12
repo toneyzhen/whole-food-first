@@ -27,7 +27,8 @@ change it without breaking its rules.
   group 1-3, `exc` the stated reason on a group-4 food kept on purpose, and `fdc`, the USDA
   FoodData Central ID, wherever the values came from one SR Legacy entry, and `ff`, the Foundation
   Foods ID, where newer Foundation values replaced some of them), `removed` (key ->
-  name of the ultra-processed foods taken out), `dri` targets by `sex:age`, `ul` upper limits,
+  name of the ultra-processed foods taken out), `zeroIodine` (foods the Iodine Database measured
+  at 0; any other 0 iodine means not measured), `dri` targets by `sex:age`, `ul` upper limits,
   `softUl` advisory limits. No two foods may share an `fdc`:
   that is how duplicates of a hand-corrected older food were caught.
 - `index.html` — generated. Never edit it by hand; edit src/ or data/ and rebuild. Commit it
@@ -141,6 +142,24 @@ inherited names like `toString` from share links), the share-link encoding and m
   puts the summary (`.cov`) right after today's food; smoke.js checks it.
 - Whole-food score: your own foods have no `nova`; `wholeFood` leaves them out of `pct` and
   reports their share of calories as `ungraded`.
+- Not measured: `unmeasured(f, n)` (nutrients.js) is true for iodine on a built-in food with 0
+  that isn't in `zeroIodine`, and for label fields left blank on your own food (`nm`, kept by
+  `normCustom`). Other nutrients can't be told apart from a real 0, so nothing else is flagged.
+- Headline cells: targets met, calories (with left/over and food weight underneath), whole food,
+  biggest gaps. `covhint` adds limits within 10% ("near the limit").
+- Fix my gaps: `suggest(..., more)` may offer one more serving of a food in the day (within
+  `capOf`); `previewOf` shows the effect; `swapIdeas` keeps a swap only if `coverage` rises by
+  0.25 and `shortCount` doesn't (coverage alone once offered a swap that lost two targets).
+  `pantry` ("Foods I have", stored as `pantry`) narrows both. Swaps go through `replaceDay`.
+- Saved meals (`savedMeals`, stored as `smeals`, in backups as `savedMeals`) are {name, foods
+  in grams}; every load goes through `cleanSavedMeals`. `withMeal(slot, foods)` builds the day
+  with one meal replaced, for Compare meals and its Use button.
+- Eaten meals (`locked`, a Set of meal indices, stored with `lockDay` and dropped on another
+  day): `readSolveOpts` sends their portions as `base`; `solveDay` subtracts the base from
+  targets, limits and the food limit, solves the rest, then adds the base back unchanged.
+  `solvedMeals` lays out a solved day with eaten meals exactly as they were; `fillMeals` never
+  guesses a food into a locked meal. `replaceDay(..., keepLocks)` keeps locks only for a solved
+  day built around them.
 - `fillMeals` places foods that have no meal (solved days) by `MEAL_SHARE` calorie shares and
   splits a portion over `SPLIT_AT` (2.2) servings over two meals; the smoke sweep checks every
   solved day's meals add up and no piece is past `SPLIT_AT`.

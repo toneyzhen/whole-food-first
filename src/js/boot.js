@@ -51,5 +51,6 @@ addEventListener("storage", e => {
     savedCache = savedCache.filter(x => !x.id.startsWith("local-"))
       .concat(s && Array.isArray(s.saved) ? s.saved : []);
     renderSaved(savedCache);
+    if (s){ savedMeals = cleanSavedMeals(s.smeals); renderSavedMeals(); renderCompare(); }
   } catch (err) {}
 });

@@ -173,6 +173,8 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .sumcell .v{font-family:var(--mono);font-size:21px;font-weight:600;color:var(--ink);
   font-variant-numeric:tabular-nums;line-height:1.25}
 .sumcell .v.bad{color:var(--rust)}
+.sumcell .v.txt{font-family:var(--display);font-size:14px;line-height:1.3}
+.nlabel .unk{font-size:11px;color:var(--faint);font-weight:400}
 .sumcell .v.good{color:var(--pine)}
 .sumcell .sub{display:block;margin-top:2px;font-family:var(--display);font-size:10.5px;color:var(--faint)}
 .covtools{display:flex;justify-content:space-between;align-items:center;gap:10px;
@@ -247,6 +249,15 @@ body.reordering{user-select:none;-webkit-user-select:none;cursor:grabbing}
   padding:9px 18px 7px;background:var(--sunk);border-bottom:1px solid var(--rule);
   font-family:var(--display);font-size:11px;font-weight:700;letter-spacing:.12em;
   text-transform:uppercase;color:var(--muted)}
+.mealhd .mtools{display:inline-flex;gap:6px;margin-left:10px;vertical-align:middle}
+.mealhd .mini{padding:2px 8px;font-size:10px}
+.mealhd.eaten{background:var(--pine-soft)}
+.mealhd.eaten [data-lock]{background:var(--pine);color:var(--on-pine);border-color:var(--pine)}
+.sughead{margin:0;padding:12px 18px 0;font-family:var(--display);font-size:10px;font-weight:600;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+#pantryadd{width:100%}
+.cmp td{vertical-align:top}
+.cmp td:first-child{white-space:nowrap}
 .mealhd .mk{font-family:var(--mono);font-weight:400;letter-spacing:0;text-transform:none}
 .mealempty{padding:9px 18px;font-family:var(--display);font-size:12.5px;color:var(--faint);
   border-bottom:1px solid var(--rule)}
@@ -277,7 +288,7 @@ details[open]>.cfsum{border-bottom:1px solid var(--rule)}
   border-bottom:1px solid var(--rule)}
 .sug:last-child{border-bottom:none}
 .sugname{font-family:var(--display);font-size:14px;font-weight:600;color:var(--ink)}
-.sugwhy{font-size:12.5px;color:var(--muted);margin-top:2px;font-family:var(--display)}
+.sugwhy{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;font-family:var(--display)}
 .tagrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 /* NOVA processing group beside a food name (see the key under the title) */
 .nova{display:inline-block;min-width:17px;margin-left:7px;padding:0 5px;border-radius:2px;
@@ -409,6 +420,7 @@ footer b{color:var(--muted);font-weight:600}
           <select id="addmeal" aria-label="Meal that new foods are added to"></select>
         </div>
         <div class="recent" id="recent" hidden></div>
+        <div class="recent" id="mealsrow" hidden></div>
       </div>
       <p class="rowhint">Amounts in <span id="unitname">servings (0.5, 1.25&hellip; work)</span>
         <button class="mini" id="btn-grams" aria-pressed="false">Grams</button> &middot;
@@ -439,8 +451,24 @@ footer b{color:var(--muted);font-weight:600}
       <div class="sugfilter">
         <span class="ctl-label" id="suglab">Don&rsquo;t suggest</span>
         <div class="chips" role="group" aria-labelledby="suglab" id="sugchips"></div>
+        <label class="ctl-label" for="pantryadd">Foods I have</label>
+        <input id="pantryadd" type="text" list="foodnames" autocomplete="off"
+          placeholder="Pick foods you have; suggestions then use only these">
+        <datalist id="foodnames"></datalist>
+        <div class="chips" id="pantrychips"></div>
       </div>
       <div id="suglist"></div>
+    </div>
+    <div class="card" id="cmpcard" style="margin-top:18px" hidden>
+      <h3>Compare meals</h3>
+      <p class="rowhint" style="margin-top:12px">Try a saved meal in place of one of today's meals and
+        see what the whole day would come to.</p>
+      <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));padding-top:0">
+        <div class="fld"><label for="cmp-slot">Meal</label><select id="cmp-slot"></select></div>
+        <div class="fld"><label for="cmp-a">Option A</label><select id="cmp-a"></select></div>
+        <div class="fld"><label for="cmp-b">Option B</label><select id="cmp-b"></select></div>
+      </div>
+      <div id="cmpout"></div>
     </div>
     <div class="card" id="savedcard" style="margin-top:18px" hidden>
       <h3>Saved days</h3>
@@ -500,11 +528,12 @@ footer b{color:var(--muted);font-weight:600}
     <div class="card">
       <div class="sum four">
         <div class="sumcell"><span class="k">Targets met</span><span class="v" id="s-met">0/27</span></div>
-        <div class="sumcell"><span class="k">Calories</span><span class="v" id="s-kcal">0</span></div>
+        <div class="sumcell"><span class="k">Calories</span><span class="v" id="s-kcal">0</span>
+          <span class="sub" id="s-kcal-sub"></span></div>
         <div class="sumcell" title="Share of calories from NOVA group 1 (unprocessed or minimally processed) and group 2 (cooking ingredients). The rest is group 3 processed food and the two fortified-milk exceptions. Your own foods have no group: they are left out, and their share of calories is shown below.">
           <span class="k">Whole food</span><span class="v" id="s-whole">&mdash;</span>
           <span class="sub" id="s-whole-sub"></span></div>
-        <div class="sumcell"><span class="k">Food weight</span><span class="v" id="s-mass">0 g</span></div>
+        <div class="sumcell"><span class="k">Biggest gaps</span><span class="v txt" id="s-gaps">&mdash;</span></div>
       </div>
       <div class="covtools">
         <span class="status" id="covhint">Add food to begin</span>

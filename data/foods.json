@@ -78415,5 +78415,28 @@
  },
  "softUl": {
   "Mn": 11
- }
+ },
+ "zeroIodine": [
+  "almond",
+  "blackbean_can",
+  "boiledpotato",
+  "brownrice",
+  "brownrice_med",
+  "brussels",
+  "cabbage_raw",
+  "chickpea_can",
+  "cocoa",
+  "farina",
+  "grits_yellow",
+  "kidneybean_can",
+  "lentil",
+  "mushroom_can",
+  "pintobean",
+  "quinoa",
+  "sugar_white",
+  "tofu",
+  "tofu_nigari",
+  "walnut",
+  "wwpasta"
+ ]
 }

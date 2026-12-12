@@ -49,5 +49,9 @@ if __name__ == "__main__":
     for x in {x for x in fdcs if fdcs.count(x) > 1}: errs.append(f"USDA entry {x} used by more than one food")
     # `removed` names foods taken out (old saved days are told what was left out); none may still be live
     for k in set(d.get("removed", {})) & set(keys): errs.append(f"{k}: listed in removed but still a food")
+    # zeroIodine: foods the Iodine Database measured at 0 (any other 0 means iodine wasn't measured)
+    I = d["order"].index("I"); byk = {f["k"]: f for f in d["foods"]}
+    for k in d.get("zeroIodine", []):
+        if k not in byk or byk[k]["n"][I] != 0: errs.append(f"{k}: in zeroIodine but not a food with 0 iodine")
     print("\n".join(errs) or f"OK: {len(d['foods'])} foods pass all checks")
     sys.exit(1 if errs else 0)

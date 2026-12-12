@@ -102,6 +102,12 @@ const DETAIL = {
   Mo:{does:"A helper for enzymes that break down sulfur-containing amino acids, purines and some toxins.",
     why:"Legumes, grains and nuts provide plenty; deficiency has only been seen with long-term tube feeding."},
 };
+// Unknown values are stored as 0, so a 0 can mean "none" or "never measured". What the data does
+// record: iodine (measured for the foods that have a value, plus D.zeroIodine, measured at 0) and
+// the label fields you left blank on your own foods (`nm`). Other nutrients can't be told apart.
+const ZERO_I = new Set(D.zeroIodine || []);
+const unmeasured = (f, n) => f.custom ? (f.nm || []).includes(n) : n === "I" && !f.n[IDX.I] && !ZERO_I.has(f.k);
+const unmeasuredIn = (p, n) => Object.keys(p).filter(k => unmeasured(BY[k], n));
 const NO_SOURCES = new Set(["kcal","fat","carb","netcarb","Na"]);   // "eat more of this" makes no sense
 let openNotes = new Set();
 const amountIn = (f, n, g) => n === "netcarb" ? netCarbOf(f, g) : f.n[IDX[n]] * g / 100;
@@ -121,6 +127,10 @@ function noteHTML(n){
         ${rest.length ? `<li class="nd-more"><span>${rest.length} other food${rest.length > 1 ? "s" : ""}</span>
           <span class="mono">${share(restV)}%</span></li>` : ""}</ul>`
     : `<p class="nd-none">Nothing in today’s food supplies it yet.</p>`;
+  const unk = unmeasuredIn(plan, n);
+  const unkNote = unk.length ? `<p class="nd-cav">Not measured for ${unk.length} of your foods, so counted
+    as 0: ${unk.slice(0, 6).map(k => BY[k].name).join(", ")}${unk.length > 6 ? ", and others" : ""}. The real
+    total is likely higher.</p>` : "";
   // richest realistic servings not already in the day
   let src = "";
   if (!NO_SOURCES.has(n)){
@@ -137,7 +147,7 @@ function noteHTML(n){
   const lim = ul ? `<p class="nd-lim">Upper limit ${fmt(ul, n)}${n === "A" ? " (preformed A only)" : ""}.</p>`
             : soft ? `<p class="nd-lim">Advisory upper limit ${fmt(soft, n)} (not enforced).</p>` : "";
   return `${d.does ? `<p class="nd-does">${d.does}</p>` : ""}${d.why ? `<p>${d.why}</p>` : ""}${caveat}${lim}
-    <div class="nd-h">In today’s food${rows.length ? ` — ${fmt(total, n === "netcarb" ? "carb" : n)}` : ""}</div>${mine}${src}`;
+    <div class="nd-h">In today’s food${rows.length ? ` — ${fmt(total, n === "netcarb" ? "carb" : n)}` : ""}</div>${mine}${unkNote}${src}`;
 }
 
 /* ---------------- coverage panel ---------------- */
@@ -203,9 +213,10 @@ function renderCoverage(){
     const cls = r.over ? "over" : r.counted && r.near ? "near" : r.counted && !r.ok ? "gap" : "";
     const w = r.p === null ? 0 : Math.max(0, Math.min(100, r.p));
     const label = r.n === "EPADHA" ? m.label + " · no DRI" : r.n === "Mo" ? m.label + " · info only" : m.label;
+    const unk = META[r.n] ? unmeasuredIn(plan, r.n).length : 0;
     const shown = r.p === null ? "—" : (r.p >= 999 ? "999+" : (r.counted && r.near ? "≈" : "") + Math.round(r.p) + "%");
     return `<div class="nrow ${cls}">
-      <span class="nlabel"><span>${label}</span><button class="info" data-note="${r.n}" title="About ${m.label}"
+      <span class="nlabel"><span>${label}${unk ? `<span class="unk"> · ${unk} not measured</span>` : ""}</span><button class="info" data-note="${r.n}" title="About ${m.label}"
         aria-label="About ${m.label}" aria-expanded="${openNotes.has(r.n)}">i</button></span>
       <span><span class="nbar"><i style="width:${w}%"></i></span>
         <span class="namt">${fmt(r.amt, r.n)}${r.soft ? " ⚠" : ""}</span></span>
@@ -214,17 +225,24 @@ function renderCoverage(){
     </div>`;
   }).join("");
 
-  const mass = Object.values(plan).reduce((a, b) => a + b, 0);
+  const mass = Object.values(plan).reduce((a, b) => a + b, 0), kcal = tot[IDX.kcal];
   const el = id => document.getElementById(id);
+  // limits the day is close to (within 10%) but not over
+  const nears = rows.filter(r => !r.over && ul[r.n] && load[r.n] > 0.9 * ul[r.n]);
   el("s-met").textContent = met + "/" + TARGETS;
   el("s-met").className = "v " + (met === TARGETS && !overs.length ? "good" : met ? "bad" : "");
-  el("s-kcal").textContent = Math.round(tot[IDX.kcal]);
-  el("s-mass").textContent = Math.round(mass) + " g";
+  el("s-kcal").textContent = Math.round(kcal);
+  el("s-kcal-sub").textContent = !mass ? "" : (kcal <= tg.kcal ? Math.round(tg.kcal - kcal) + " left"
+    : Math.round(kcal - tg.kcal) + " over") + " · " + Math.round(mass) + " g of food";
+  // the two furthest from target, calories aside (they have their own cell)
+  const worst = rows.filter(r => r.counted && r.n !== "kcal" && !r.ok && !r.near).sort((a, b) => a.p - b.p).slice(0, 2);
+  el("s-gaps").textContent = !mass ? "—" : worst.length ? worst.map(r => META[r.n].label).join(", ") : "None";
   const whole = wholeFood(plan);
   el("s-whole").textContent = whole && whole.pct !== null ? whole.pct + "%" : "—";
   el("s-whole-sub").textContent = wholeFoodSub(whole);
   el("covhint").textContent = !Object.keys(plan).length ? "Add food to begin"
     : [overs.length ? "over the limit: " + overs.map(r => META[r.n].label).join(", ") : "",
+       nears.length ? "near the limit: " + nears.map(r => META[r.n].label).join(", ") : "",
        gaps.length ? gaps.length + " short" : "", close.length ? close.length + " roughly met" : "",
        kcalPct > 105 ? "calories " + Math.round(kcalPct) + "%" : ""].filter(Boolean).join(" · ").replace(/^./, c => c.toUpperCase())
       || "Every target met";
