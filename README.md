@@ -226,10 +226,11 @@ GitHub Actions runs all three on every push and pull request, and fails if the c
 ## Known issues
 
 - With realistic portions, a complete day usually needs 9–13 foods; with a food limit of 7 or
-  fewer it rarely closes every target, and calories can stay under target.
-- A few days still can't meet every nutrient within the calorie target from the allowed foods,
-  mostly at low targets (1,400–1,600 kcal). In the 288-day test sweep, 8 days (about 3%) land
-  above 105% of calories.
+  fewer it rarely closes every target. At high calorie targets calories can stay under target too:
+  in the 288-day test sweep, 28 of the 144 seven-food days land under 90%, all at 2,500 kcal, with
+  every portion at its cap.
+- Calories never go past 105% of the target. When the allowed foods can't meet every nutrient
+  within that (carnivore, or a small pool of foods), the solver leaves a nutrient short instead.
 - Carnivore reaches about 21/27: no animal food has fiber, and without liverwurst and pâté its
   vitamin A, K and E come up short. It also leaves out animal foods made with grain or added sugar
   (fresh pasta, gefilte fish).
