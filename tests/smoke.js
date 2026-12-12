@@ -32,7 +32,7 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
   // Upper limits are a hard rule for every bias and profile, not just the default one.
   // (female 31-50 + raw once put 5 g of iodized salt in the day; ordinary + raw rounded calcium over)
   const breaches = await page.evaluate(DIETS => {
-    const out = [];
+    const out = []; let low7 = 0;
     for (const [sex, age, kcal] of [["male", 40, 2500], ["female", 40, 2000], ["female", 75, 1600]]){
       profile = {sex, age, kcal};
       for (const style of ["balanced", "fewest", "light", "ordinary"])
@@ -43,6 +43,7 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
           // calories are a ceiling too: carnivore chasing fiber once reached 132% (fitKcal)
           const kcalPct = Math.round(100 * e.kcal / targets().kcal);
           if (kcalPct > 105) out.push(`KCAL ${at}: ${kcalPct}%`);
+          if (maxFoods === 7 && kcalPct < 90) low7++;
           // realistic portions: nothing past its serving cap (5 g of rounding allowed), and at
           // most two meat or fish mains outside carnivore
           const big = Object.keys(p).filter(k => p[k] > capOf(k) + 5);
@@ -58,6 +59,9 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
           if (diet === "carnivore" && keys.some(k => /\b(grain|addedsugar)\b/.test(BY[k].tags))) out.push(`CARNIVORE GRAIN ${at}`);
         }
     }
+    // a 7-food day of greens and skim yogurt can max every portion at 70% kcal; swapDenser and the
+    // spare-slot retries in solveDay brought these from 68 to 28 of 144 (all at 2,500 kcal)
+    if (low7 > 28) out.push(`LOW KCAL: ${low7} of 144 seven-food days under 90% (was 28)`);
     return out;
   }, DIETS);
   console.log(`limit/portion sweep: ${breaches.length} problems`);

@@ -44,7 +44,7 @@ foods for every pattern except carnivore (~21: no route to fiber, and it leans o
 and at most one uncommon food in each of those days (carnivore excepted). Any `OVER` line, or calories
 above 105%, fails. It also sweeps every bias ×
 pattern at 14 and 7 foods for three profiles and fails on any upper-limit breach, any day above
-105% kcal, any portion past
+105% kcal, more than 28 seven-food days under 90% kcal, any portion past
 `capOf`, or a third meat/fish main; that sweep is what caught the rounding bugs, so extend it
 rather than trim it. Unit checks cover name cleaning, food validation, `knownOnly` (including
 inherited names like `toString` from share links), the share-link encoding and meal moves.
@@ -175,15 +175,17 @@ inherited names like `toString` from share links), the share-link encoding and m
 
 ## Open tasks (good starting points)
 
-1. Solver pipeline after the main loop: `tune` → `trimKcal` → `swapLeaner` (only on days over
-   104% kcal; fixed search size so results are deterministic) → `fitKcal` (cuts what costs the
-   targets least per calorie, even past a gap, down to 104%) → `topUp` → `swapDenser` (a full,
-   capped day under 95% kcal swaps a food for a staple) → `roundPortions`. A day under 95% kcal
+1. Solver pipeline after the main loop: `tune` → `fitKcal` (cuts what costs the targets least
+   per calorie down to 104%: surplus first, then past a gap if it must) → `topUp` → `swapDenser`
+   (a full, capped day under 95% kcal swaps a food for a staple; fixed search size so results are
+   deterministic) → `roundPortions`. `trimKcal` and `swapLeaner` (no-loss calorie cuts and swaps)
+   were removed on 2026-12-11 once `fitKcal` existed: the sweep lost one fully met day of 288,
+   and the slowest solve went from 0.8 s to 0.17 s. A day under 95% kcal
    is also solved with 1–3 slots left to the staples, and the lowest `shortfall` (summed over all
    targets, calories included) wins. Left: 28 of the 144 seven-food days under 90% kcal, all at
    2,500 kcal, every portion at its cap.
 2. `suggest` discounts a food by how much of the room left under each upper limit it would use
-   (exponent 1.5, tuned on the 288-day sweep). Current sweep (rechecked 2026-12-11): fully met 125 at 14 foods
+   (exponent 1.5, tuned on the 288-day sweep). Current sweep (rechecked 2026-12-11): fully met 124 at 14 foods
    and 58 at 7; under 90% kcal 0 days at 14 foods and 28 of 144 at 7; 0 over 105%; 0
    limit/portion/mains problems. Without it, fortified cereals used up the iron room and vegan days
    stalled near 60% kcal. Check those sweep numbers again after adding foods.

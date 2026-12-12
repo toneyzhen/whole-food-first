@@ -1828,8 +1828,6 @@ function solveDay(opts){
     if (countFoods(p) >= picks) break;
   }
   tune(p, tg, ul, sc);
-  trimKcal(p, tg);
-  swapLeaner(p, tg, ul, ks, sc, diet, keep);
   fitKcal(p, tg, sc, keep);
   topUp(p, tg, ul, ks, maxFoods, diet);
   swapDenser(p, tg, ul, ks, maxFoods, diet, keep);
@@ -1856,7 +1854,8 @@ function solveDay(opts){
 // the 5 g rounding that follows.
 const KCAL_AIM = 1.01, KCAL_MAX = 1.04, TOPUP_UL = 0.97;
 function topUp(p, tg, ul, ks, maxFoods, diet){
-  const fits = (k, g) => { const load = ulLoad(p, ul);
+  let load = null;   // limit totals of p, worked out once per step (p changes only between steps)
+  const fits = (k, g) => { load = load || ulLoad(p, ul);
     for (const n in ul) if (load[n] + ulAmount(BY[k], n, g) > ul[n] * TOPUP_UL) return false;
     return true; };
   // grams of k that close the gap, at most half a serving, in 5 g steps
@@ -1865,6 +1864,7 @@ function topUp(p, tg, ul, ks, maxFoods, diet){
   const trimmed = new Set();   // foods cut back to make room under a limit; never grown again
   let fatsAdded = 0;
   for (let it = 0; it < 300; it++){
+    load = null;
     const kc = totals(p)[IDX.kcal], gap = tg.kcal * KCAL_AIM - kc;
     if (gap <= 0) return;
     let best = null, bestR = Infinity;
@@ -1908,10 +1908,11 @@ function topUp(p, tg, ul, ks, maxFoods, diet){
 // every nutrient met is 0.18; 91% kcal with vitamin C at 98% is 0.11, the better day.
 const shortfall = (p, tg) => { const t = totals(p);
   return COUNTED.concat(["kcal"]).reduce((a, n) => a + (tg[n] ? Math.max(0, 1 - t[IDX[n]] / tg[n]) : 0), 0); };
-// The mirror of swapLeaner, for a day still short of calories with every slot used and every
+// For a day still short of calories with every slot used and every
 // portion at its cap (seven greens, mushrooms and skim yogurt can't reach 1,600 kcal): drop one
 // food, let topUp put in an energy staple, keep the swap that cuts the shortfall most.
-const KCAL_LOW = 0.95;
+// fixed sizes, not a time budget, so a given day always solves the same way (and tests can rely on it)
+const KCAL_LOW = 0.95, SWAP_PASSES = 3;
 function swapDenser(p, tg, ul, ks, maxFoods, diet, keep){
   for (let pass = 0; pass < SWAP_PASSES; pass++){
     if (totals(p)[IDX.kcal] >= tg.kcal * KCAL_LOW || countFoods(p) < maxFoods) return;
@@ -1930,65 +1931,10 @@ function swapDenser(p, tg, ul, ks, maxFoods, diet, keep){
 // true if no nutrient target is further from met than it was in `before` (a deficits() result)
 const noWorseThan = (p, tg, before) =>
   Object.entries(deficits(p, tg)).every(([n, d]) => n in before && d <= before[n] + 1e-9);
-// The mirror of topUp: when a small food pool needs many whole servings to close the last gaps,
-// calories overshoot and tune() never gets to trim them. Cut whatever portion removes the most
-// energy without leaving any nutrient worse off, down to KCAL_AIM.
-function trimKcal(p, tg){
-  for (let it = 0; it < 300; it++){
-    const excess = totals(p)[IDX.kcal] - tg.kcal * KCAL_AIM;
-    if (excess <= tg.kcal * (KCAL_MAX - KCAL_AIM)) return;
-    const before = deficits(p, tg);
-    let best = null, bestG = 0, bestCut = 0;
-    for (const k in p){
-      const kc100 = BY[k].n[IDX.kcal]; if (kc100 <= 0) continue;
-      // never below half a serving, the same floor tune() uses, so a food the user kept stays
-      const g = Math.min(p[k] - BY[k].serv / 2, Math.max(5, BY[k].serv / 2),
-                         Math.ceil(excess / (kc100 / 100) / 5) * 5);
-      if (g <= 0) continue;
-      const cut = kc100 * g / 100; if (cut <= bestCut) continue;
-      p[k] -= g; const ok = noWorseThan(p, tg, before); p[k] += g;
-      if (ok){ best = k; bestG = g; bestCut = cut; }
-    }
-    if (!best) return;
-    p[best] -= bestG;
-  }
-}
-// A day still over its calorie ceiling after trimKcal is calorie-bound: every portion is
-// carrying some nutrient. Try dropping one food (never one the user kept) and putting in one
-// of the best few replacements instead, re-tuned and re-trimmed; keep the swap that saves the
-// most calories without leaving any target worse off. Only runs on these few days, since
-// each pass re-solves up to ~40 variants.
-// fixed sizes, not a time budget, so a given day always solves the same way (and tests can rely on it)
-const SWAP_PASSES = 3, SWAP_CANDS = 3;
-function swapLeaner(p, tg, ul, ks, sc, diet, keep){
-  for (let pass = 0; pass < SWAP_PASSES; pass++){
-    const kcal = totals(p)[IDX.kcal];
-    if (kcal <= tg.kcal * KCAL_MAX) return;
-    const before = deficits(p, tg);
-    let best = null, bestKcal = kcal - tg.kcal * 0.02;   // a swap must save at least 2%
-    const consider = r => { const kc = totals(r)[IDX.kcal];
-      if (kc < bestKcal && noWorseThan(r, tg, before)){ best = r; bestKcal = kc; } };
-    for (const k of Object.keys(p)){
-      if (keep.has(k) || SEASONING.has(k)) continue;
-      const q = Object.assign({}, p); delete q[k];
-      consider(q);   // the food may only have been carrying calories
-      const cands = suggest(q, mainsFull(q, diet) ? ks.filter(c => !isMain(c)) : ks, sc, ul, tg)
-        .filter(s => s.k !== k).slice(0, SWAP_CANDS);
-      for (const s of cands){
-        const r = Object.assign({}, q); r[s.k] = BY[s.k].serv;
-        tune(r, tg, ul, sc); trimKcal(r, tg);
-        consider(r);
-      }
-    }
-    if (!best) return;
-    for (const k in p) delete p[k];
-    Object.assign(p, best);
-  }
-}
-// Last resort for a calorie-bound day that swapLeaner couldn't fix (carnivore chasing fiber it
-// can never reach used 14 foods and landed at 132%): cut whatever costs the targets least per
-// calorie saved, down to KCAL_MAX, even if a target ends up shorter. A gap shows in the panel;
-// 500 extra kcal a day doesn't. Foods the user kept stay at half a serving or more.
+// Bring a day over its calories down to KCAL_MAX: cut whatever costs the targets least per
+// calorie saved. Surplus goes first, for free; past that a target ends up shorter (carnivore
+// chasing fiber it can never reach once used 14 foods and landed at 132%). A gap shows in the
+// panel; 500 extra kcal a day doesn't. Foods the user kept stay at half a serving or more.
 function fitKcal(p, tg, sc, keep){
   sc = sc || SCARCE;
   for (let it = 0; it < 300; it++){
@@ -1999,8 +1945,8 @@ function fitKcal(p, tg, sc, keep){
       const f = BY[k], kc100 = f.n[IDX.kcal];
       if (kc100 <= 0 || SEASONING.has(k)) continue;
       const floor = keep.has(k) ? f.serv / 2 : 0;
-      let g = Math.min(Math.max(5, f.serv / 2), Math.ceil(excess / (kc100 / 100) / 5) * 5);
-      if (p[k] - g < f.serv / 4) g = p[k] - floor;   // no crumbs: what's left goes too
+      let g = Math.min(Math.max(5, f.serv / 2), Math.ceil(excess / (kc100 / 100) / 5) * 5, p[k] - floor);
+      if (!keep.has(k) && p[k] - g < f.serv / 4) g = p[k];   // no crumbs: what's left goes too
       if (g <= 0) continue;
       // harm counts only what falls below a target; cutting a surplus is free
       let harm = 0;
