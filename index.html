@@ -1801,14 +1801,18 @@ function solveDay(opts){
   const sc = scarcityFor(ks);
   // a kept day keeps only foods these rules allow (vegan drops the milk); planCard names the rest.
   // The bias's narrower pool ("ordinary") limits new picks only.
-  const allowed = new Set(pool(diet, "balanced", opts.avoid)), p = {};
-  for (const k in seed || {}) if (allowed.has(k)) p[k] = seed[k];
+  const allowed = new Set(pool(diet, "balanced", opts.avoid)), kept = {};
+  for (const k in seed || {}) if (allowed.has(k)) kept[k] = seed[k];
+  const keep = new Set(Object.keys(kept));
+  // `reserve` stops picking that many foods early, leaving the slots to topUp's energy staples
+  const solve = reserve => {
+  const p = Object.assign({}, kept), picks = maxFoods - reserve;
   // Alternate: add the food that best closes the remaining gap, then re-tune portions,
   // then look again. Tuning between picks stops the solver from adding a food for a gap
   // that a portion increase would already have closed.
   for (let round = 0; round < maxFoods + 2; round++){
     if (!Object.keys(deficits(p, tg)).length) break;
-    if (countFoods(p) < maxFoods){
+    if (countFoods(p) < picks){
       const s = suggest(p, mainsFull(p, diet) ? ks.filter(k => !isMain(k)) : ks, sc, ul, tg);
       if (!s.length){ tune(p, tg, ul, sc); break; }
       let pick = s[0];
@@ -1821,13 +1825,25 @@ function solveDay(opts){
       p[pick.k] = BY[pick.k].serv;
     }
     tune(p, tg, ul, sc);
-    if (countFoods(p) >= maxFoods) break;
+    if (countFoods(p) >= picks) break;
   }
   tune(p, tg, ul, sc);
   trimKcal(p, tg);
-  swapLeaner(p, tg, ul, ks, sc, diet, new Set(Object.keys(seed || {})));
+  swapLeaner(p, tg, ul, ks, sc, diet, keep);
+  fitKcal(p, tg, sc, keep);
   topUp(p, tg, ul, ks, maxFoods, diet);
+  swapDenser(p, tg, ul, ks, maxFoods, diet, keep);
   roundPortions(p, ul);
+  return p;
+  };
+  // Calories count as a target like any other: a day of seven nutrient-dense foods can max every
+  // portion and still sit at 80% of calories. Then also try keeping slots for topUp's staples,
+  // and take the day with the least total shortfall.
+  let p = solve(0);
+  for (let r = 1; r <= 3 && totals(p)[IDX.kcal] < tg.kcal * KCAL_LOW && maxFoods - r >= 3; r++){
+    const q = solve(r);
+    if (shortfall(q, tg) < shortfall(p, tg) - 1e-9) p = q;
+  }
   for (const k in base) p[k] = (p[k] || 0) + base[k];
   return p;
 }
@@ -1888,6 +1904,29 @@ function topUp(p, tg, ul, ks, maxFoods, diet){
     return;
   }
 }
+// How far a day falls short, added up over every target, calories included: 82% kcal with
+// every nutrient met is 0.18; 91% kcal with vitamin C at 98% is 0.11, the better day.
+const shortfall = (p, tg) => { const t = totals(p);
+  return COUNTED.concat(["kcal"]).reduce((a, n) => a + (tg[n] ? Math.max(0, 1 - t[IDX[n]] / tg[n]) : 0), 0); };
+// The mirror of swapLeaner, for a day still short of calories with every slot used and every
+// portion at its cap (seven greens, mushrooms and skim yogurt can't reach 1,600 kcal): drop one
+// food, let topUp put in an energy staple, keep the swap that cuts the shortfall most.
+const KCAL_LOW = 0.95;
+function swapDenser(p, tg, ul, ks, maxFoods, diet, keep){
+  for (let pass = 0; pass < SWAP_PASSES; pass++){
+    if (totals(p)[IDX.kcal] >= tg.kcal * KCAL_LOW || countFoods(p) < maxFoods) return;
+    let best = null, bestS = shortfall(p, tg) - 0.01;
+    for (const k of Object.keys(p)){
+      if (keep.has(k) || SEASONING.has(k)) continue;
+      const q = Object.assign({}, p); delete q[k];
+      topUp(q, tg, ul, ks, maxFoods, diet);
+      const sq = shortfall(q, tg); if (sq < bestS){ best = q; bestS = sq; }
+    }
+    if (!best) return;
+    for (const k in p) delete p[k];
+    Object.assign(p, best);
+  }
+}
 // true if no nutrient target is further from met than it was in `before` (a deficits() result)
 const noWorseThan = (p, tg, before) =>
   Object.entries(deficits(p, tg)).every(([n, d]) => n in before && d <= before[n] + 1e-9);
@@ -1944,6 +1983,35 @@ function swapLeaner(p, tg, ul, ks, sc, diet, keep){
     if (!best) return;
     for (const k in p) delete p[k];
     Object.assign(p, best);
+  }
+}
+// Last resort for a calorie-bound day that swapLeaner couldn't fix (carnivore chasing fiber it
+// can never reach used 14 foods and landed at 132%): cut whatever costs the targets least per
+// calorie saved, down to KCAL_MAX, even if a target ends up shorter. A gap shows in the panel;
+// 500 extra kcal a day doesn't. Foods the user kept stay at half a serving or more.
+function fitKcal(p, tg, sc, keep){
+  sc = sc || SCARCE;
+  for (let it = 0; it < 300; it++){
+    const t = totals(p), excess = t[IDX.kcal] - tg.kcal * KCAL_MAX;
+    if (excess <= 0) return;
+    let best = null, bestG = 0, bestV = Infinity;
+    for (const k in p){
+      const f = BY[k], kc100 = f.n[IDX.kcal];
+      if (kc100 <= 0 || SEASONING.has(k)) continue;
+      const floor = keep.has(k) ? f.serv / 2 : 0;
+      let g = Math.min(Math.max(5, f.serv / 2), Math.ceil(excess / (kc100 / 100) / 5) * 5);
+      if (p[k] - g < f.serv / 4) g = p[k] - floor;   // no crumbs: what's left goes too
+      if (g <= 0) continue;
+      // harm counts only what falls below a target; cutting a surplus is free
+      let harm = 0;
+      COUNTED.forEach(n => { if (!tg[n]) return;
+        const now = Math.min(t[IDX[n]], tg[n]), after = Math.min(t[IDX[n]] - f.n[IDX[n]] * g / 100, tg[n]);
+        harm += (now - after) / tg[n] * (0.3 + sc[n] * 6); });
+      const v = harm / (kc100 * g / 100);
+      if (v < bestV){ bestV = v; best = k; bestG = g; }
+    }
+    if (!best) return;
+    p[best] -= bestG; if (p[best] <= 0.01) delete p[best];
   }
 }
 // Round portions to 5 g, or 0.5 g for foods served by the gram or two (salt is 1.5 g a serving;

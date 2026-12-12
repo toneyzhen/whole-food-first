@@ -43,7 +43,8 @@ toward the 27, as in the builder. Expected results at 14 foods: 27/27 at 100–1
 foods for every pattern except carnivore (~21: no route to fiber, and it leans on organ meats),
 and at most one uncommon food in each of those days (carnivore excepted). Any `OVER` line, or calories
 above 105%, fails. It also sweeps every bias ×
-pattern at 14 and 7 foods for three profiles and fails on any upper-limit breach, any portion past
+pattern at 14 and 7 foods for three profiles and fails on any upper-limit breach, any day above
+105% kcal, any portion past
 `capOf`, or a third meat/fish main; that sweep is what caught the rounding bugs, so extend it
 rather than trim it. Unit checks cover name cleaning, food validation, `knownOnly` (including
 inherited names like `toString` from share links), the share-link encoding and meal moves.
@@ -175,13 +176,16 @@ inherited names like `toString` from share links), the share-link encoding and m
 ## Open tasks (good starting points)
 
 1. Solver pipeline after the main loop: `tune` → `trimKcal` → `swapLeaner` (only on days over
-   104% kcal; fixed search size so results are deterministic) → `topUp` → `roundPortions`.
-   About 3% of days (8 of the 288 in the sweep) still land above 105% kcal, mostly at
-   1,400–1,600 kcal targets.
+   104% kcal; fixed search size so results are deterministic) → `fitKcal` (cuts what costs the
+   targets least per calorie, even past a gap, down to 104%) → `topUp` → `swapDenser` (a full,
+   capped day under 95% kcal swaps a food for a staple) → `roundPortions`. A day under 95% kcal
+   is also solved with 1–3 slots left to the staples, and the lowest `shortfall` (summed over all
+   targets, calories included) wins. Left: 28 of the 144 seven-food days under 90% kcal, all at
+   2,500 kcal, every portion at its cap.
 2. `suggest` discounts a food by how much of the room left under each upper limit it would use
-   (exponent 1.5, tuned on the 288-day sweep). Current sweep (rechecked 2026-12-11): fully met 126 at 14 foods
-   and 50 at 7; under 90% kcal 0 days at 14 foods but 69 of 144 at 7 (too few foods to reach the
-   calories); 8 over 105%; 0 limit/portion/mains problems. Without it, fortified cereals used up the iron room and vegan days
+   (exponent 1.5, tuned on the 288-day sweep). Current sweep (rechecked 2026-12-11): fully met 125 at 14 foods
+   and 58 at 7; under 90% kcal 0 days at 14 foods and 28 of 144 at 7; 0 over 105%; 0
+   limit/portion/mains problems. Without it, fortified cereals used up the iron room and vegan days
    stalled near 60% kcal. Check those sweep numbers again after adding foods.
 3. Top-up picks the most energy-dense ordinary staple; it could choose by nutrient fit instead.
 4. Search ranking (`searchRank` in builder.js) is hand-tuned on common queries (rice, chicken,

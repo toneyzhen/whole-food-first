@@ -40,6 +40,9 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
           const p = solveDay({diet, maxFoods, style, seed: null, avoid: new Set()});
           const e = evaluate(p, diet), at = `${sex} ${age} ${kcal} kcal, ${style}, ${maxFoods} foods, ${diet}`;
           if (e.over.length) out.push(`OVER ${at}: ${e.over}`);
+          // calories are a ceiling too: carnivore chasing fiber once reached 132% (fitKcal)
+          const kcalPct = Math.round(100 * e.kcal / targets().kcal);
+          if (kcalPct > 105) out.push(`KCAL ${at}: ${kcalPct}%`);
           // realistic portions: nothing past its serving cap (5 g of rounding allowed), and at
           // most two meat or fish mains outside carnivore
           const big = Object.keys(p).filter(k => p[k] > capOf(k) + 5);
