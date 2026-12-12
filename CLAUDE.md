@@ -152,10 +152,12 @@ inherited names like `toString` from share links), the share-link encoding and m
   0.25 and `shortCount` doesn't (coverage alone once offered a swap that lost two targets).
   `pantry` ("Foods I have", stored as `pantry`) narrows both. Swaps go through `replaceDay`.
 - Saved meals (`savedMeals`, stored as `smeals`, in backups as `savedMeals`) are {name, foods
-  in grams}; every load goes through `cleanSavedMeals`. `withMeal(slot, foods)` builds the day
+  in grams}; every load goes through `cleanSavedMeals`. Deleting one of your own foods re-cleans
+  saved meals and `pantry`: anything still naming a deleted food breaks every later lookup. `withMeal(slot, foods)` builds the day
   with one meal replaced, for Compare meals and its Use button.
-- Eaten meals (`locked`, a Set of meal indices, stored with `lockDay` and dropped on another
-  day): `readSolveOpts` sends their portions as `base`; `solveDay` subtracts the base from
+- Eaten meals (`locked`, a Set of meal indices; `lockDay` is the date of the last lock, and
+  `dropLocksFromBefore` clears them once that date has passed, in `renderPlan` and `readSolveOpts`,
+  since a phone tab can stay open for days without reloading): `readSolveOpts` sends their portions as `base`; `solveDay` subtracts the base from
   targets, limits and the food limit, solves the rest, then adds the base back unchanged.
   `solvedMeals` lays out a solved day with eaten meals exactly as they were; `fillMeals` never
   guesses a food into a locked meal. `replaceDay(..., keepLocks)` keeps locks only for a solved

@@ -1246,6 +1246,7 @@ function mealHeader(i, kcal, empty, tools){
 }
 
 function renderPlan(){
+  dropLocksFromBefore();
   meals = fillMeals(plan, meals);
   const keys = Object.keys(plan);
   const box = document.getElementById("planlist");
@@ -1379,8 +1380,11 @@ document.getElementById("btn-undo").addEventListener("click", () => {
   noteRemoved({}); renderPlan();
 });
 // Meals marked eaten: Auto-solve keeps them exactly and plans only the open meals. They hold for
-// the day they were set (stored with lockDay).
-let locked = new Set();
+// the day they were set: lockDay is the date of the last lock, and dropLocksFromBefore clears them
+// once that date has passed (a phone tab can stay open for days without reloading).
+let locked = new Set(), lockDay = "";
+const today = () => new Date().toDateString();
+const dropLocksFromBefore = () => { if (locked.size && lockDay !== today()) locked = new Set(); };
 // Saved meals: a usual breakfast with your own portions, added again in one tap.
 let savedMeals = [];
 const MEALS_MAX = 30;
@@ -1502,7 +1506,8 @@ document.getElementById("planlist").addEventListener("click", e => {
   const lk = e.target.closest("[data-lock]"), sm = e.target.closest("[data-savemeal]");
   if (lk){
     const i = +lk.dataset.lock;
-    if (locked.has(i)) locked.delete(i); else locked.add(i);
+    dropLocksFromBefore();
+    if (locked.has(i)) locked.delete(i); else { locked.add(i); lockDay = today(); }
     renderPlan(); rulesChanged();
     const again = planBox.querySelector(`[data-lock="${i}"]`); if (again) again.focus();
     return;
@@ -2111,6 +2116,7 @@ function planCard(p, opts){
 // would bring back a food you deleted since.
 let keptFrom = null;
 function readSolveOpts(){
+  dropLocksFromBefore();
   const keep = document.getElementById("sv-keep").value === "yes";
   // eaten meals go in as a fixed base; with "keep", the rest of the day is the seed
   const cur = fillMeals(plan, meals), base = {}, rest = {};
@@ -2316,7 +2322,7 @@ function showTab(which){
 function persistLocal(){
   try { localStorage.setItem("completeday", JSON.stringify({plan, meals, rowOrder, addMeal, profile, recent,
     avoid:[...avoid], sugOff:[...sugOff], grams: inGrams, smeals: savedMeals, pantry,
-    locked: [...locked], lockDay: new Date().toDateString(),
+    locked: [...locked], lockDay,
     saved: savedCache.filter(x => x.id.startsWith("local-"))})); } catch (e) {}
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -2334,7 +2340,8 @@ function restoreLocal(){
       if (s.sugOff) sugOff = new Set(s.sugOff);
       inGrams = s.grams === true;
       // eaten meals are today's: a lock from another day is dropped
-      if (s.lockDay === new Date().toDateString() && Array.isArray(s.locked)) locked = new Set(s.locked.filter(i => MEALS[i])); }
+      if (s.lockDay === today() && Array.isArray(s.locked)){
+        locked = new Set(s.locked.filter(i => MEALS[i])); lockDay = s.lockDay; } }
     if (s){ savedMeals = cleanSavedMeals(s.smeals); pantry = cleanPantry(s.pantry); }
     if (s && Array.isArray(s.saved)) savedCache = s.saved;
   } catch (e) {}
@@ -2473,6 +2480,8 @@ document.getElementById("cflist").addEventListener("click", e => {
   if (!f || !confirm(`Delete "${f.name}"? It will also be removed from today's food.`)) return;
   FOODS.splice(FOODS.indexOf(f), 1); ALLKEYS.splice(ALLKEYS.indexOf(k), 1); delete BY[k];
   delete plan[k]; delete meals[k];
+  // saved meals and "Foods I have" naming it would break every later lookup
+  savedMeals = cleanSavedMeals(savedMeals); pantry = cleanPantry(pantry);
   saveCustom(); foodsChanged(); renderPlan();
 });
 

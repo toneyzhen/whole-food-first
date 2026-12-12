@@ -131,6 +131,7 @@ function mealHeader(i, kcal, empty, tools){
 }
 
 function renderPlan(){
+  dropLocksFromBefore();
   meals = fillMeals(plan, meals);
   const keys = Object.keys(plan);
   const box = document.getElementById("planlist");
@@ -264,8 +265,11 @@ document.getElementById("btn-undo").addEventListener("click", () => {
   noteRemoved({}); renderPlan();
 });
 // Meals marked eaten: Auto-solve keeps them exactly and plans only the open meals. They hold for
-// the day they were set (stored with lockDay).
-let locked = new Set();
+// the day they were set: lockDay is the date of the last lock, and dropLocksFromBefore clears them
+// once that date has passed (a phone tab can stay open for days without reloading).
+let locked = new Set(), lockDay = "";
+const today = () => new Date().toDateString();
+const dropLocksFromBefore = () => { if (locked.size && lockDay !== today()) locked = new Set(); };
 // Saved meals: a usual breakfast with your own portions, added again in one tap.
 let savedMeals = [];
 const MEALS_MAX = 30;
@@ -387,7 +391,8 @@ document.getElementById("planlist").addEventListener("click", e => {
   const lk = e.target.closest("[data-lock]"), sm = e.target.closest("[data-savemeal]");
   if (lk){
     const i = +lk.dataset.lock;
-    if (locked.has(i)) locked.delete(i); else locked.add(i);
+    dropLocksFromBefore();
+    if (locked.has(i)) locked.delete(i); else { locked.add(i); lockDay = today(); }
     renderPlan(); rulesChanged();
     const again = planBox.querySelector(`[data-lock="${i}"]`); if (again) again.focus();
     return;

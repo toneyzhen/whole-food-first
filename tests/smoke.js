@@ -271,6 +271,21 @@ const DIETS = ["anything","pescatarian","vegetarian","vegan","paleo","whole30","
     const bf = Object.keys(meals).filter(k => meals[k][0] > 0).sort();
     ok(locked.has(0) && bf.join() === "milk,oats" && meals.oats[0] === 60 && meals.milk[0] === 240 && Object.keys(plan).length > 4,
        "eaten breakfast changed: " + JSON.stringify(bf.map(k => [k, meals[k][0]])));
+    // a lock from an earlier day is dropped even when the page never reloaded (an open phone tab)
+    lockDay = "Mon Jan 01 2001"; renderPlan();
+    ok(!locked.size && !document.querySelector('[data-lock="0"][aria-pressed="true"]'), "yesterday's eaten meal still locked");
+    // deleting your own food also takes it out of saved meals and Foods I have (both broke the app)
+    const gn = new Array(ORDER.length).fill(0); gn[IDX.kcal] = 300;
+    importFoods([{k: "c-gran", name: "My granola", cls: "plant", serv: 50, n: gn}]);
+    savedMeals = [{name: "Breakfast", foods: {"c-gran": 50, oats: 40}}]; pantry = ["c-gran", "egg"];
+    plan = {oats: 40}; meals = {}; rowOrder = []; renderPlan();
+    const realConfirm2 = window.confirm; window.confirm = () => true;
+    let delOk = true;
+    try { document.querySelector('[data-cfdel="c-gran"]').click(); renderSuggestions(); addFood("egg"); } catch (e) { delOk = false; }
+    window.confirm = realConfirm2;
+    ok(delOk && JSON.stringify(savedMeals[0].foods) === '{"oats":40}' && pantry.join() === "egg",
+       "deleted food left in saved meals or foods I have: " + JSON.stringify({savedMeals, pantry}));
+    document.getElementById("sugcard").hidden = true; pantry = [];
     locked = new Set(); savedMeals = []; plan = {}; meals = {}; rowOrder = []; renderPlan();
     // a kept day follows the rules picked: vegan without dairy drops your milk, eggs and salmon, and
     // the card names them (they used to ride through, and the day was called complete)

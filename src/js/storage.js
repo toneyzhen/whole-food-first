@@ -2,7 +2,7 @@
 function persistLocal(){
   try { localStorage.setItem("completeday", JSON.stringify({plan, meals, rowOrder, addMeal, profile, recent,
     avoid:[...avoid], sugOff:[...sugOff], grams: inGrams, smeals: savedMeals, pantry,
-    locked: [...locked], lockDay: new Date().toDateString(),
+    locked: [...locked], lockDay,
     saved: savedCache.filter(x => x.id.startsWith("local-"))})); } catch (e) {}
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -20,7 +20,8 @@ function restoreLocal(){
       if (s.sugOff) sugOff = new Set(s.sugOff);
       inGrams = s.grams === true;
       // eaten meals are today's: a lock from another day is dropped
-      if (s.lockDay === new Date().toDateString() && Array.isArray(s.locked)) locked = new Set(s.locked.filter(i => MEALS[i])); }
+      if (s.lockDay === today() && Array.isArray(s.locked)){
+        locked = new Set(s.locked.filter(i => MEALS[i])); lockDay = s.lockDay; } }
     if (s){ savedMeals = cleanSavedMeals(s.smeals); pantry = cleanPantry(s.pantry); }
     if (s && Array.isArray(s.saved)) savedCache = s.saved;
   } catch (e) {}
@@ -159,6 +160,8 @@ document.getElementById("cflist").addEventListener("click", e => {
   if (!f || !confirm(`Delete "${f.name}"? It will also be removed from today's food.`)) return;
   FOODS.splice(FOODS.indexOf(f), 1); ALLKEYS.splice(ALLKEYS.indexOf(k), 1); delete BY[k];
   delete plan[k]; delete meals[k];
+  // saved meals and "Foods I have" naming it would break every later lookup
+  savedMeals = cleanSavedMeals(savedMeals); pantry = cleanPantry(pantry);
   saveCustom(); foodsChanged(); renderPlan();
 });
 

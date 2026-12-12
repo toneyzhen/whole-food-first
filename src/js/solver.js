@@ -508,6 +508,7 @@ function planCard(p, opts){
 // would bring back a food you deleted since.
 let keptFrom = null;
 function readSolveOpts(){
+  dropLocksFromBefore();
   const keep = document.getElementById("sv-keep").value === "yes";
   // eaten meals go in as a fixed base; with "keep", the rest of the day is the seed
   const cur = fillMeals(plan, meals), base = {}, rest = {};
